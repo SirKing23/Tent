@@ -1,4 +1,7 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
+import DateTimePicker, {
+  type DateTimePickerEvent,
+} from "@react-native-community/datetimepicker";
 import { useRef, useState } from "react";
 import {
   Alert,
@@ -16,7 +19,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useKeyboardAwareSheet } from "../../../hooks/useKeyboardAwareScroll";
 import { getSheetBottomPadding } from "../../../hooks/useSheetInsets";
 import { formatCurrency, getActiveCurrency } from "../../../utils/currency";
+import { formatDateMDY } from "../../../utils/date";
 import { parseDecimal } from "../../../utils/number";
+import { isReadingBillingType } from "../../bills/logic/billingRules";
 import { roundConsumption } from "../logic/monthlyBilling";
 import type { BillingItem } from "../../bills/types";
 import type { Property } from "../../properties/types";
@@ -64,7 +69,9 @@ export function MonthlyBillEntryModal({
   onSave: (values: {
     reading?: number;
     previousReading?: number;
+    readingDate?: string;
     amount?: number;
+    note?: string;
     photoUri?: string;
   }) => void;
   /** Omitted when the caller only collects entry details (no payment tab). */
@@ -97,13 +104,23 @@ export function MonthlyBillEntryModal({
   const previousReadingRef = useRef<TextInputInstance>(null);
   const readingRef = useRef<TextInputInstance>(null);
   const amountRef = useRef<TextInputInstance>(null);
+  const descriptionRef = useRef<TextInputInstance>(null);
   const [photoUri, setPhotoUri] = useState<string | undefined>(
     target.initialPhotoUri ?? target.entry?.photoUri,
   );
   const isMeterReading = target.bill.billingType === "Meter reading";
+  const showsReadingDate =
+    !target.photoOnly &&
+    target.mode !== "amount" &&
+    isReadingBillingType(target.bill.billingType);
   const [reading, setReading] = useState(
     target.entry?.reading !== undefined ? String(target.entry.reading) : "",
   );
+  const [readingDate, setReadingDate] = useState(
+    target.entry?.readingDate ? new Date(target.entry.readingDate) : new Date(),
+  );
+  const [showReadingDatePicker, setShowReadingDatePicker] = useState(false);
+  const [description, setDescription] = useState(target.entry?.note ?? "");
   const [previousReading, setPreviousReading] = useState(
     String(
       target.entry?.previousReading ?? target.previousReadingSuggestion ?? 0,
@@ -142,6 +159,14 @@ export function MonthlyBillEntryModal({
       ? consumption * target.rate
       : undefined;
 
+  const handleReadingDateChange = (
+    event: DateTimePickerEvent,
+    selectedDate?: Date,
+  ) => {
+    if (Platform.OS === "android") setShowReadingDatePicker(false);
+    if (event.type === "set" && selectedDate) setReadingDate(selectedDate);
+  };
+
   const validateReading = (): boolean => {
     if (readingValue === null || readingValue < 0) {
       Alert.alert("Reading required", "Enter a valid meter reading.");
@@ -165,8 +190,9 @@ export function MonthlyBillEntryModal({
   };
 
   const handleSave = () => {
+    const note = description.trim();
     if (target.photoOnly) {
-      onSave({ photoUri });
+      onSave({ note, photoUri });
       return;
     }
 
@@ -175,6 +201,8 @@ export function MonthlyBillEntryModal({
       onSave({
         reading: readingValue ?? undefined,
         previousReading: isMeterReading ? previousValue : undefined,
+        readingDate: showsReadingDate ? readingDate.toISOString() : undefined,
+        note,
         photoUri,
       });
       return;
@@ -207,7 +235,12 @@ export function MonthlyBillEntryModal({
         target.mode === "invoice" && isMeterReading && readingValue !== null
           ? previousValue
           : undefined,
+      readingDate:
+        showsReadingDate && readingValue !== null
+          ? readingDate.toISOString()
+          : undefined,
       amount: amountValue,
+      note,
       photoUri,
     });
   };
@@ -374,6 +407,55 @@ export function MonthlyBillEntryModal({
                       />
                     </View>
 
+                    {showsReadingDate ? (
+                      <View className="mb-3">
+                        <Text className="mb-1.5 text-xs font-bold text-slate-700">
+                          Reading date
+                        </Text>
+                        <Pressable
+                          accessibilityLabel="Select reading date"
+                          className="h-12 flex-row items-center justify-between rounded-xl border border-slate-200 bg-white px-3"
+                          onPress={() =>
+                            setShowReadingDatePicker((current) => !current)
+                          }
+                        >
+                          <Text className="text-base text-slate-900">
+                            {formatDateMDY(readingDate)}
+                          </Text>
+                          <MaterialCommunityIcons
+                            color="#475569"
+                            name="calendar-month-outline"
+                            size={21}
+                          />
+                        </Pressable>
+                        {showReadingDatePicker ? (
+                          <View className="mt-1 rounded-xl bg-slate-50 py-1">
+                            <DateTimePicker
+                              display={
+                                Platform.OS === "ios" ? "spinner" : "default"
+                              }
+                              mode="date"
+                              onChange={handleReadingDateChange}
+                              value={readingDate}
+                            />
+                            {Platform.OS === "ios" ? (
+                              <Pressable
+                                accessibilityLabel="Done selecting reading date"
+                                className="self-end px-4 py-2"
+                                onPress={() =>
+                                  setShowReadingDatePicker(false)
+                                }
+                              >
+                                <Text className="text-sm font-bold text-[#4C45F5]">
+                                  Done
+                                </Text>
+                              </Pressable>
+                            ) : null}
+                          </View>
+                        ) : null}
+                      </View>
+                    ) : null}
+
                     {isMeterReading && consumption !== undefined ? (
                       <View className="mb-2 rounded-xl bg-[#f1f5f9] px-3 py-2">
                         <Text className="text-[11px] font-semibold text-[#475569]">
@@ -425,11 +507,29 @@ export function MonthlyBillEntryModal({
                   </View>
                 ) : null}
 
+                <View className="mt-3">
+                  <Text className="mb-1.5 text-xs font-bold text-slate-700">
+                    Description (optional)
+                  </Text>
+                  <TextInput
+                    accessibilityLabel="Description"
+                    className="min-h-20 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900"
+                    multiline
+                    onChangeText={setDescription}
+                    onFocus={() => reveal(descriptionRef.current)}
+                    placeholder="e.g. November bill"
+                    placeholderTextColor="#94A3B8"
+                    ref={descriptionRef}
+                    textAlignVertical="top"
+                    value={description}
+                  />
+                </View>
+
                 <PhotoEvidenceField
-                  addLabel="Add meter photo"
-                  cameraPermissionMessage="Camera access is needed to take the meter photo."
-                  label="Meter photo (optional)"
-                  libraryPermissionMessage="Photo library access is needed to choose the meter photo."
+                  addLabel="Open camera"
+                  cameraPermissionMessage="Camera access is needed to take the photo."
+                  label="Photo (optional)"
+                  libraryPermissionMessage="Photo library access is needed to choose the photo."
                   onChange={setPhotoUri}
                   uri={photoUri}
                 />

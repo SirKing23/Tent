@@ -18,6 +18,8 @@ export type MonthlyBillEntry = {
   billingItemId: string;
   reading?: number;
   previousReading?: number;
+  /** Day the meter reading was taken (ISO timestamp). */
+  readingDate?: string;
   amount?: number;
   photoUri?: string;
   paidAt?: string;
@@ -44,6 +46,7 @@ export type MonthlyBillEntryInput = {
   billingItemId: string;
   reading?: number;
   previousReading?: number | null;
+  readingDate?: string | null;
   amount?: number;
   photoUri?: string | null;
   note?: string;

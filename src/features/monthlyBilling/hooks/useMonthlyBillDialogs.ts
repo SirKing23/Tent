@@ -183,7 +183,9 @@ export function useMonthlyBillDialogs(period: string) {
     async (values: {
       reading?: number;
       previousReading?: number;
+      readingDate?: string;
       amount?: number;
+      note?: string;
       photoUri?: string;
     }) => {
       if (!target) return;
@@ -193,7 +195,9 @@ export function useMonthlyBillDialogs(period: string) {
           billingItemId: target.bill.id,
           reading: values.reading,
           previousReading: values.previousReading,
+          readingDate: values.readingDate,
           amount: values.amount,
+          note: values.note,
           photoUri: values.photoUri,
         });
         setTarget(null);

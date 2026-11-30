@@ -9,9 +9,13 @@ import type {
 } from "../types";
 import { buildBillReminder, isValidReminderTime } from "./billReminders";
 
+/** True when a bill records a meter reading or a total consumption value. */
+export const isReadingBillingType = (billingType: BillingType): boolean =>
+  billingType === "Total consumption" || billingType === "Meter reading";
+
 /** True when a bill can be metered separately inside a unit. */
 export const isSubMeterEligible = (billingType: BillingType): boolean =>
-  billingType === "Total consumption" || billingType === "Meter reading";
+  isReadingBillingType(billingType);
 
 /** True when a bill can be shared with units as a fixed peso amount. */
 export const isFixedShareEligible = (billingType: BillingType): boolean =>

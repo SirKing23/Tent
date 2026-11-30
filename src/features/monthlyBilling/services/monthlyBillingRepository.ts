@@ -15,6 +15,7 @@ type MonthlyBillEntryRow = {
   billing_item_id: string;
   reading: number | null;
   previous_reading: number | null;
+  reading_date: string | null;
   amount: number | null;
   photo_uri: string | null;
   paid_at: string | null;
@@ -32,6 +33,7 @@ const mapRow = (row: MonthlyBillEntryRow): MonthlyBillEntry => ({
   billingItemId: row.billing_item_id,
   reading: row.reading ?? undefined,
   previousReading: row.previous_reading ?? undefined,
+  readingDate: row.reading_date ?? undefined,
   amount: row.amount ?? undefined,
   photoUri: row.photo_uri ?? undefined,
   paidAt: row.paid_at ?? undefined,
@@ -92,11 +94,12 @@ export async function saveMonthlyBillEntry(
   await db.runAsync(
     `INSERT INTO monthly_bill_entries (
       id, period, property_id, billing_item_id, reading, previous_reading,
-      amount, photo_uri, note, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      reading_date, amount, photo_uri, note, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(period, property_id, billing_item_id) DO UPDATE SET
       reading = excluded.reading,
       previous_reading = excluded.previous_reading,
+      reading_date = excluded.reading_date,
       amount = excluded.amount,
       photo_uri = excluded.photo_uri,
       note = excluded.note`,
@@ -106,6 +109,7 @@ export async function saveMonthlyBillEntry(
     input.billingItemId,
     input.reading ?? null,
     input.previousReading ?? null,
+    input.readingDate ?? null,
     input.amount ?? null,
     nextPhoto,
     input.note ?? "",
@@ -164,7 +168,7 @@ export async function saveMonthlyBillPayment(
   }
 }
 
-/** Clears only the meter photo, keeping the recorded reading and amount. */
+/** Clears only the bill photo, keeping the recorded reading and amount. */
 export async function clearMonthlyBillPhoto({
   period,
   propertyId,

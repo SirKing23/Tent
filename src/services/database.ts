@@ -6,7 +6,7 @@ import { importLegacyAsyncStorageData } from "./legacyStorageMigration";
 export const DATABASE_NAME = "myapptemplate.db";
 
 /** Bump this when a new migration step is appended to `runMigrations`. */
-const DATABASE_VERSION = 16;
+const DATABASE_VERSION = 17;
 
 let databasePromise: Promise<SQLite.SQLiteDatabase> | null = null;
 
@@ -357,6 +357,18 @@ const runMigrations = async (db: SQLite.SQLiteDatabase) => {
     if (!propertyColumns.some((column) => column.name === "street2")) {
       await db.execAsync(
         "ALTER TABLE properties ADD COLUMN street2 TEXT NOT NULL DEFAULT ''",
+      );
+    }
+  }
+
+  // Metered bills record the day the reading was taken.
+  if (currentVersion < 17) {
+    const entryColumns = await db.getAllAsync<{ name: string }>(
+      "PRAGMA table_info(monthly_bill_entries)",
+    );
+    if (!entryColumns.some((column) => column.name === "reading_date")) {
+      await db.execAsync(
+        "ALTER TABLE monthly_bill_entries ADD COLUMN reading_date TEXT",
       );
     }
   }
