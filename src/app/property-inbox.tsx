@@ -7,6 +7,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { UnitCard } from "../features/properties/components/UnitCard";
 import { useBuildingUnits } from "../features/properties/hooks/useBuildingUnits";
+import { getPropertyCoverSource } from "../features/properties/logic/propertyCovers";
 import {
   getPropertyAddress,
   resolveOccupancyByProperty,
@@ -29,30 +30,16 @@ export default function PropertyUnitsInboxScreen() {
       params: { parentBuildingId: buildingId ?? "", type: "Unit" },
     });
 
-  const buildingCover = building?.photos?.[0];
-
   return (
     <SafeAreaView edges={["bottom"]} style={{ flex: 1, backgroundColor: "#f7f9fc" }}>
       <Stack.Screen options={{ headerShown: true, title: "Units" }} />
 
       <View className="flex-row items-center justify-between px-[16px] pb-[14px] pt-[6px]">
         <View className="min-w-0 flex-1 flex-row items-center">
-          {buildingCover ? (
-            <Image
-              className="h-[52px] w-[52px] rounded-[16px]"
-              source={{
-                uri: resolvePhotoUri(buildingCover) ?? buildingCover,
-              }}
-            />
-          ) : (
-            <View className="h-[52px] w-[52px] items-center justify-center rounded-[16px] bg-[#6548ee]">
-              <MaterialCommunityIcons
-                color="#fff"
-                name="office-building-outline"
-                size={25}
-              />
-            </View>
-          )}
+          <Image
+            className="h-[52px] w-[52px] rounded-[16px]"
+            source={getPropertyCoverSource(building, resolvePhotoUri)}
+          />
           <View className="ml-[12px] min-w-0 flex-1">
             <Text className="text-[10px] font-extrabold uppercase tracking-[1.2px] text-[#8091b1]">
               Parent building

@@ -132,12 +132,6 @@ export default function Properties() {
   ) => (
     <PropertyListCard
       key={property.id}
-      onEdit={() =>
-        router.push({
-          pathname: "/properties-AddNewProperties",
-          params: { id: property.id },
-        })
-      }
       onLongPress={() => {
         if (!isSelectionMode) selection.selectOnly(property.id);
       }}
@@ -178,7 +172,7 @@ export default function Properties() {
                 className="ml-[4px] h-[44px] w-[44px] items-center justify-center rounded-[22px]"
                 onPress={() => selection.clear()}
               >
-                <Ionicons color="#334155" name="close" size={24} />
+                <MaterialCommunityIcons color="#334155" name="close" size={24} />
               </Pressable>
               <Text className="text-[18px] font-extrabold text-[#0f172a]">
                 {selectedIds.length} selected
@@ -187,12 +181,10 @@ export default function Properties() {
             <View className="flex-row items-center">
               <Pressable
                 accessibilityLabel="Edit selected property"
-                className={`ml-[4px] h-[44px] w-[44px] items-center justify-center rounded-[22px] ${
-                  selectedIds.length !== 1 ? "opacity-40" : ""
-                }`}
+                className={`ml-[4px] h-[44px] w-[44px] items-center justify-center rounded-[22px] ${selectedIds.length === 1 ? "" : "opacity-40"}`}
                 onPress={editSelected}
               >
-                <Ionicons color="#2563eb" name="pencil-outline" size={22} />
+                <MaterialCommunityIcons color="#2563EB" name="pencil-outline" size={22} />
               </Pressable>
               <Pressable
                 accessibilityLabel="Select all displayed properties"
@@ -205,9 +197,13 @@ export default function Properties() {
                   )
                 }
               >
-                <Ionicons
-                  color="#0f766e"
-                  name={allDisplayedSelected ? "checkbox" : "checkbox-outline"}
+                <MaterialCommunityIcons
+                  color="#0F766E"
+                  name={
+                    allDisplayedSelected
+                      ? "checkbox-marked"
+                      : "checkbox-multiple-blank-outline"
+                  }
                   size={23}
                 />
               </Pressable>
@@ -216,7 +212,7 @@ export default function Properties() {
                 className="ml-[4px] h-[44px] w-[44px] items-center justify-center rounded-[22px]"
                 onPress={() => requestDelete(selectedIds)}
               >
-                <Ionicons color="#dc2626" name="trash-outline" size={23} />
+                <MaterialCommunityIcons color="#DC2626" name="trash-can-outline" size={23} />
               </Pressable>
             </View>
           </View>

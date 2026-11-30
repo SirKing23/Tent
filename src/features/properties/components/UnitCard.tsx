@@ -4,6 +4,7 @@ import { Image, Pressable, Text, View } from "react-native";
 
 import { resolvePhotoUri } from "../../../services/photoStorage";
 import { pluralize } from "../../../utils/text";
+import { getPropertyCoverSource } from "../logic/propertyCovers";
 import {
   getPropertyAddress,
   type PropertyOccupancy,
@@ -20,7 +21,6 @@ type UnitCardProps = {
 
 export function UnitCard({ unit, occupancy, onPress, onEdit }: UnitCardProps) {
   const address = getPropertyAddress(unit);
-  const cover = unit.photos?.[0];
   const photoCount = unit.photos?.length ?? 0;
   const occupancyStyle = occupancy
     ? PROPERTY_OCCUPANCY_STYLES[occupancy]
@@ -28,23 +28,14 @@ export function UnitCard({ unit, occupancy, onPress, onEdit }: UnitCardProps) {
 
   return (
     <Pressable
-      className="rounded-[24px] border border-l-[3px] border-[#e4eaf2] bg-white p-[16px]"
+      className="rounded-[24px] border border-[#e4eaf2] bg-white p-[16px]"
       onPress={onPress}
-      style={
-        occupancyStyle ? { borderLeftColor: occupancyStyle.border } : undefined
-      }
     >
       <View className="flex-row items-center">
-        {cover ? (
-          <Image
-            className="h-[48px] w-[48px] rounded-[15px]"
-            source={{ uri: resolvePhotoUri(cover) ?? cover }}
-          />
-        ) : (
-          <View className="h-[48px] w-[48px] items-center justify-center rounded-[15px] bg-[#0891b2]">
-            <MaterialCommunityIcons color="#fff" name="door-open" size={22} />
-          </View>
-        )}
+        <Image
+          className="h-[48px] w-[48px] rounded-[15px]"
+          source={getPropertyCoverSource(unit, resolvePhotoUri)}
+        />
         <View className="ml-[12px] min-w-0 flex-1">
           <Text
             className="mb-[5px] text-[15px] font-extrabold text-[#101a2e]"

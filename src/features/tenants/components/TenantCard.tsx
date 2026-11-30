@@ -10,7 +10,6 @@ type TenantCardProps = {
   selected: boolean;
   onPress: () => void;
   onLongPress: () => void;
-  onEdit: () => void;
   onPreview: (uri: string, label: string) => void;
 };
 
@@ -19,7 +18,6 @@ export function TenantCard({
   selected,
   onPress,
   onLongPress,
-  onEdit,
   onPreview,
 }: TenantCardProps) {
   const statusClass =
@@ -91,12 +89,6 @@ export function TenantCard({
             {tenant.email || "No email added"}
           </Text>
         </View>
-        <Pressable
-          className="ml-[7px] h-[34px] w-[34px] items-center justify-center rounded-[14px] bg-[#f1f5f9]"
-          onPress={onEdit}
-        >
-          <Ionicons color="#22324a" name="create-outline" size={17} />
-        </Pressable>
       </View>
       <View className="mt-[14px] flex-row items-center border-t border-t-[#edf1f6] pt-[12px]">
         <View className="flex-1 flex-row items-center gap-[5px]">

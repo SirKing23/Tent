@@ -4,6 +4,7 @@ import { Image, Pressable, Text, View } from "react-native";
 
 import { resolvePhotoUri } from "../../../services/photoStorage";
 import { pluralize } from "../../../utils/text";
+import { getPropertyCoverSource } from "../logic/propertyCovers";
 import {
   getPropertyAddress,
   type PropertyOccupancy,
@@ -19,7 +20,6 @@ type PropertyListCardProps = {
   unitCount?: number;
   onPress: () => void;
   onLongPress: () => void;
-  onEdit: () => void;
   onOpenUnits: () => void;
 };
 
@@ -31,14 +31,11 @@ export function PropertyListCard({
   unitCount = 0,
   onPress,
   onLongPress,
-  onEdit,
   onOpenUnits,
 }: PropertyListCardProps) {
   const address = getPropertyAddress(property);
   const isUnit = property.type === "Unit";
-  const cover = property.photos?.[0];
   const photoCount = property.photos?.length ?? 0;
-  const parentCover = parent?.photos?.[0];
   const occupancyStyle = occupancy
     ? PROPERTY_OCCUPANCY_STYLES[occupancy]
     : null;
@@ -52,38 +49,23 @@ export function PropertyListCard({
 
   return (
     <Pressable
-      className={`rounded-[24px] border border-l-[3px] p-[16px] ${
+      className={`rounded-[24px] border p-[16px] ${
         selected ? "border-[#99dfd1] bg-[#eefbf8]" : "border-[#e4eaf2] bg-white"
       }`}
       delayLongPress={300}
       onLongPress={onLongPress}
       onPress={onPress}
-      style={
-        occupancyStyle ? { borderLeftColor: occupancyStyle.border } : undefined
-      }
     >
       <View className="flex-row items-center">
         {selected ? (
           <View className="h-[48px] w-[48px] items-center justify-center rounded-[24px] bg-[#0f766e]">
             <Ionicons color="#fff" name="checkmark" size={18} />
           </View>
-        ) : cover ? (
+        ) : (
           <Image
             className="h-[48px] w-[48px] rounded-[15px]"
-            source={{ uri: resolvePhotoUri(cover) ?? cover }}
+            source={getPropertyCoverSource(property, resolvePhotoUri)}
           />
-        ) : (
-          <View
-            className={`h-[48px] w-[48px] items-center justify-center rounded-[15px] ${
-              isUnit ? "bg-[#0891b2]" : "bg-[#6548ee]"
-            }`}
-          >
-            <MaterialCommunityIcons
-              color="#fff"
-              name={isUnit ? "door-open" : "office-building-outline"}
-              size={22}
-            />
-          </View>
         )}
         <View className="ml-[12px] min-w-0 flex-1">
           <Text
@@ -127,22 +109,10 @@ export function PropertyListCard({
 
           {isUnit ? (
             <View className="mb-[5px] flex-row items-center self-start rounded-[10px] bg-[#f4f7fb] py-[3px] pl-[4px] pr-[8px]">
-              {parentCover ? (
-                <Image
-                  className="h-[16px] w-[16px] rounded-[5px]"
-                  source={{
-                    uri: resolvePhotoUri(parentCover) ?? parentCover,
-                  }}
-                />
-              ) : (
-                <View className="h-[16px] w-[16px] items-center justify-center rounded-[5px] bg-[#e3e9f2]">
-                  <MaterialCommunityIcons
-                    color="#7c8ba1"
-                    name="office-building-outline"
-                    size={11}
-                  />
-                </View>
-              )}
+              <Image
+                className="h-[16px] w-[16px] rounded-[5px]"
+                source={getPropertyCoverSource(parent, resolvePhotoUri)}
+              />
               <Text
                 className={`ml-[5px] flex-shrink text-[10px] font-bold ${
                   parent ? "text-[#526986]" : "text-[#b06a2c]"
@@ -158,13 +128,6 @@ export function PropertyListCard({
             {photoCount ? pluralize(photoCount, "photo") : "No photos added"}
           </Text>
         </View>
-        <Pressable
-          accessibilityLabel="Edit property"
-          className="ml-[7px] h-[34px] w-[34px] items-center justify-center rounded-[14px] bg-[#f1f5f9]"
-          onPress={onEdit}
-        >
-          <Ionicons color="#22324a" name="create-outline" size={17} />
-        </Pressable>
       </View>
       <View className="mt-[14px] flex-row items-center border-t border-t-[#edf1f6] pt-[12px]">
         <View className="flex-1 flex-row items-center gap-[5px]">

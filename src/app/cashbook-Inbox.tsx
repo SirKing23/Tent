@@ -137,7 +137,7 @@ export default function CashbookEntriesScreen() {
             <View className="flex-row items-center">
               <Pressable
                 accessibilityLabel="Edit selected entry"
-                className={`mr-2 h-11 w-11 items-center justify-center rounded-full ${selectedIds.length === 1 ? "" : "opacity-40"}`}
+                className={`mr-2 h-11 w-11 items-center justify-center ${selectedIds.length === 1 ? "" : "opacity-40"}`}
                 onPress={editSelectedEntry}
               >
                 <MaterialCommunityIcons
@@ -148,7 +148,7 @@ export default function CashbookEntriesScreen() {
               </Pressable>
               <Pressable
                 accessibilityLabel="Select all displayed entries"
-                className="mr-2 h-11 w-11 items-center justify-center rounded-full"
+                className="mr-2 h-11 w-11 items-center justify-center"
                 onPress={() =>
                   selection.replace(
                     allDisplayedSelected
@@ -169,7 +169,7 @@ export default function CashbookEntriesScreen() {
               </Pressable>
               <Pressable
                 accessibilityLabel="Delete selected entries"
-                className="h-11 w-11 items-center justify-center rounded-full"
+                className="h-11 w-11 items-center justify-center"
                 onPress={() => requestDelete(selectedIds)}
               >
                 <MaterialCommunityIcons

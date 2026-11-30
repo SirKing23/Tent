@@ -137,15 +137,8 @@ export default function CashbooksScreen() {
             <View className="flex-row items-center">
               <Pressable
                 accessibilityLabel="Edit selected cash book"
-                className={`mr-1.5 h-10 w-10 items-center justify-center rounded-full bg-white active:opacity-70 ${selectedIds.length === 1 ? "" : "opacity-40"}`}
+                className={`mr-1.5 h-10 w-10 items-center justify-center active:opacity-70 ${selectedIds.length === 1 ? "" : "opacity-40"}`}
                 onPress={editSelectedCashbook}
-                style={{
-                  shadowColor: "#0d162a",
-                  shadowOpacity: 0.06,
-                  shadowRadius: 6,
-                  shadowOffset: { width: 0, height: 2 },
-                  elevation: 1,
-                }}
               >
                 <MaterialCommunityIcons
                   name="pencil-outline"
@@ -155,7 +148,7 @@ export default function CashbooksScreen() {
               </Pressable>
               <Pressable
                 accessibilityLabel="Select all displayed cash books"
-                className="mr-1.5 h-10 w-10 items-center justify-center rounded-full bg-white active:opacity-70"
+                className="mr-1.5 h-10 w-10 items-center justify-center active:opacity-70"
                 onPress={() =>
                   selection.replace(
                     allDisplayedSelected
@@ -163,13 +156,6 @@ export default function CashbooksScreen() {
                       : filteredCashbooks.map((cashbook) => cashbook.id),
                   )
                 }
-                style={{
-                  shadowColor: "#0d162a",
-                  shadowOpacity: 0.06,
-                  shadowRadius: 6,
-                  shadowOffset: { width: 0, height: 2 },
-                  elevation: 1,
-                }}
               >
                 <MaterialCommunityIcons
                   name={
@@ -183,15 +169,8 @@ export default function CashbooksScreen() {
               </Pressable>
               <Pressable
                 accessibilityLabel="Delete selected cash books"
-                className="h-10 w-10 items-center justify-center rounded-full bg-white active:opacity-70"
+                className="h-10 w-10 items-center justify-center active:opacity-70"
                 onPress={() => requestDelete(selectedIds)}
-                style={{
-                  shadowColor: "#0d162a",
-                  shadowOpacity: 0.06,
-                  shadowRadius: 6,
-                  shadowOffset: { width: 0, height: 2 },
-                  elevation: 1,
-                }}
               >
                 <MaterialCommunityIcons
                   name="trash-can-outline"

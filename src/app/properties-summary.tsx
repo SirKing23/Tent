@@ -1,6 +1,6 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import Ionicons from "@react-native-vector-icons/ionicons";
-import { Stack, useLocalSearchParams } from "expo-router";
+import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import {
   Image,
@@ -20,6 +20,7 @@ import {
   PropertySummaryTab,
 } from "../features/properties/components/PropertySummaryParts";
 import { usePropertySummary } from "../features/properties/hooks/usePropertySummary";
+import { getPropertyCoverSource } from "../features/properties/logic/propertyCovers";
 import { getPropertyAddress } from "../features/properties/logic/propertyRules";
 import { getTenantName } from "../features/tenants/logic/tenantRules";
 import { resolvePhotoUri } from "../services/photoStorage";
@@ -29,6 +30,7 @@ type Tab = "details" | "gallery";
 
 export default function PropertySummaryScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
+  const router = useRouter();
 
   const { property, summary } = usePropertySummary(id);
   const { photos, linkedBills, linkedTenants, parentBuilding } = summary;
@@ -38,7 +40,25 @@ export default function PropertySummaryScreen() {
   return (
     <SafeAreaView edges={["bottom"]} style={styles.safe}>
       <Stack.Screen
-        options={{ headerShown: true, title: property?.name ?? "Property" }}
+        options={{
+          headerShown: true,
+          title: property?.name ?? "Property",
+          headerRight: () =>
+            property ? (
+              <Pressable
+                accessibilityLabel="Edit property"
+                onPress={() =>
+                  router.push({
+                    pathname: "/properties-AddNewProperties",
+                    params: { id: property.id },
+                  })
+                }
+                style={styles.headerEditButton}
+              >
+                <Ionicons color="#22324a" name="create-outline" size={19} />
+              </Pressable>
+            ) : null,
+        }}
       />
 
       <ScrollView
@@ -59,25 +79,10 @@ export default function PropertySummaryScreen() {
           </View>
         ) : (
           <>
-            {photos[0] ? (
-              <Image
-                source={{ uri: resolvePhotoUri(photos[0]) ?? photos[0] }}
-                style={styles.cover}
-              />
-            ) : (
-              <View style={styles.coverPlaceholder}>
-                <MaterialCommunityIcons
-                  color="#8b9bb0"
-                  name={
-                    property.type === "Unit"
-                      ? "door-open"
-                      : "office-building-outline"
-                  }
-                  size={38}
-                />
-                <Text style={styles.coverPlaceholderText}>No cover photo</Text>
-              </View>
-            )}
+            <Image
+              source={getPropertyCoverSource(property, resolvePhotoUri)}
+              style={styles.cover}
+            />
 
             <View style={styles.identity}>
               <View style={styles.identityRow}>
@@ -263,18 +268,16 @@ const styles = StyleSheet.create({
   safe: { backgroundColor: "#f7f9fc", flex: 1 },
   content: { padding: 16, paddingBottom: 32 },
 
-  cover: { borderRadius: 22, height: 180, width: "100%" },
-  coverPlaceholder: {
+  headerEditButton: {
     alignItems: "center",
-    backgroundColor: "#eef2f8",
-    borderColor: "#dde5f0",
-    borderRadius: 22,
-    borderWidth: 1,
-    gap: 6,
-    height: 180,
+    backgroundColor: "#f1f5f9",
+    borderRadius: 14,
+    height: 34,
     justifyContent: "center",
+    marginRight: 4,
+    width: 34,
   },
-  coverPlaceholderText: { color: "#8b9bb0", fontSize: 12 },
+  cover: { borderRadius: 22, height: 180, width: "100%" },
 
   identity: {
     backgroundColor: "#fff",
