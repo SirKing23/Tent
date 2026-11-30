@@ -130,6 +130,21 @@ export default function PropertiesAddNewScreen() {
 
   // "Use parent building address" toggle
   const [useParentAddress, setUseParentAddress] = useState(false);
+  const parentBuilding = buildings.find(
+    (building) => building.id === form.parentBuildingId,
+  );
+  const isUsingParentAddress =
+    useParentAddress ||
+    (Boolean(id) &&
+      form.type === "Unit" &&
+      parentBuilding !== undefined &&
+      form.street === parentBuilding.street &&
+      form.street2 === parentBuilding.street2 &&
+      form.barangay === parentBuilding.barangay &&
+      form.city === parentBuilding.city &&
+      form.province === parentBuilding.province &&
+      form.zipCode === parentBuilding.zipCode &&
+      form.country === parentBuilding.country);
 
   // Address autocomplete: bundled PSGC lists, resolved from the typed names so
   // properties saved before the pickers existed keep working.
@@ -275,6 +290,13 @@ export default function PropertiesAddNewScreen() {
     scrollRef.current?.scrollTo({ y: 0, animated: false });
   };
 
+  const goToStep = (targetStep: Step) => {
+    if (!id || targetStep === step) return;
+    if (targetStep > step && step === 0 && !validateStep0()) return;
+    setStep(targetStep);
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+  };
+
   // ── save ───────────────────────────────────────────────────────────────────
 
   const save = async () => {
@@ -342,39 +364,50 @@ export default function PropertiesAddNewScreen() {
 
       {/* ── Progress indicator ───────────────────────────────────────────── */}
       <View style={styles.progress}>
-        {STEPS.map((label, i) => (
-          <View key={label} style={styles.progressItem}>
-            <View
-              style={[
-                styles.progressDot,
-                i === step && styles.progressDotActive,
-                i < step && styles.progressDotDone,
-              ]}
+        {STEPS.map((label, i) => {
+          const targetStep = i as Step;
+          return (
+            <Pressable
+              key={label}
+              accessibilityLabel={`Go to ${label} step`}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: !id, selected: i === step }}
+              disabled={!id}
+              onPress={() => goToStep(targetStep)}
+              style={styles.progressItem}
             >
-              {i < step ? (
-                <Ionicons color="#fff" name="checkmark" size={12} />
-              ) : (
-                <Text
-                  style={[
-                    styles.progressDotText,
-                    i === step && styles.progressDotTextActive,
-                  ]}
-                >
-                  {i + 1}
-                </Text>
-              )}
-            </View>
-            <Text
-              numberOfLines={1}
-              style={[
-                styles.progressLabel,
-                i === step && styles.progressLabelActive,
-              ]}
-            >
-              {label}
-            </Text>
-          </View>
-        ))}
+              <View
+                style={[
+                  styles.progressDot,
+                  i === step && styles.progressDotActive,
+                  i < step && styles.progressDotDone,
+                ]}
+              >
+                {i < step ? (
+                  <Ionicons color="#fff" name="checkmark" size={12} />
+                ) : (
+                  <Text
+                    style={[
+                      styles.progressDotText,
+                      i === step && styles.progressDotTextActive,
+                    ]}
+                  >
+                    {i + 1}
+                  </Text>
+                )}
+              </View>
+              <Text
+                numberOfLines={1}
+                style={[
+                  styles.progressLabel,
+                  i === step && styles.progressLabelActive,
+                ]}
+              >
+                {label}
+              </Text>
+            </Pressable>
+          );
+        })}
       </View>
 
       {/* ── Scrollable content & Nav wrapped in KeyboardAvoidingView ───────── */}
@@ -513,7 +546,7 @@ export default function PropertiesAddNewScreen() {
                           key={b.id}
                           onPress={() => {
                             update("parentBuildingId", b.id);
-                            if (useParentAddress) applyParentAddress(b.id);
+                            if (isUsingParentAddress) applyParentAddress(b.id);
                             setBuildingMenuOpen(false);
                           }}
                           style={styles.option}
@@ -533,7 +566,7 @@ export default function PropertiesAddNewScreen() {
             {form.type === "Unit" && form.parentBuildingId ? (
               <Pressable
                 onPress={() => {
-                  const next = !useParentAddress;
+                  const next = !isUsingParentAddress;
                   setUseParentAddress(next);
                   if (next) {
                     applyParentAddress(form.parentBuildingId!);
@@ -546,11 +579,11 @@ export default function PropertiesAddNewScreen() {
                 <View
                   style={[
                     styles.checkbox,
-                    useParentAddress && styles.checkboxChecked,
+                    isUsingParentAddress && styles.checkboxChecked,
                     styles.useParentCheckbox,
                   ]}
                 >
-                  {useParentAddress && (
+                  {isUsingParentAddress && (
                     <Ionicons color="#fff" name="checkmark" size={14} />
                   )}
                 </View>
@@ -559,7 +592,7 @@ export default function PropertiesAddNewScreen() {
                     Use parent building address
                   </Text>
                   <Text style={styles.useParentSub}>
-                    {useParentAddress
+                    {isUsingParentAddress
                       ? "Address copied from building — fields are locked"
                       : "Auto-fill address from the selected building"}
                   </Text>
@@ -568,7 +601,7 @@ export default function PropertiesAddNewScreen() {
             ) : null}
 
             <SelectField
-              disabled={useParentAddress}
+              disabled={isUsingParentAddress}
               label="Country"
               onPress={() => setAddressPicker("country")}
               placeholder="Select a country"
@@ -578,7 +611,7 @@ export default function PropertiesAddNewScreen() {
             {usesCascadingAddress ? (
               <>
                 <SelectField
-                  disabled={useParentAddress}
+                  disabled={isUsingParentAddress}
                   label="Province"
                   onPress={() => setAddressPicker("province")}
                   placeholder={
@@ -587,7 +620,7 @@ export default function PropertiesAddNewScreen() {
                   value={form.province}
                 />
                 <SelectField
-                  disabled={useParentAddress || !provinceCode}
+                  disabled={isUsingParentAddress || !provinceCode}
                   label="City / Municipality"
                   onPress={() => setAddressPicker("city")}
                   placeholder={
@@ -598,7 +631,7 @@ export default function PropertiesAddNewScreen() {
                   value={form.city}
                 />
                 <SelectField
-                  disabled={useParentAddress || !cityCode}
+                  disabled={isUsingParentAddress || !cityCode}
                   label="Barangay"
                   onPress={() => setAddressPicker("barangay")}
                   placeholder={
@@ -610,7 +643,7 @@ export default function PropertiesAddNewScreen() {
             ) : (
               <>
                 <FieldInput
-                  editable={!useParentAddress}
+                  editable={!isUsingParentAddress}
                   label="Province / State"
                   onChangeText={(v) => update("province", v)}
                   onFocus={() => {
@@ -624,7 +657,7 @@ export default function PropertiesAddNewScreen() {
                   value={form.province}
                 />
                 <FieldInput
-                  editable={!useParentAddress}
+                  editable={!isUsingParentAddress}
                   label="City / Municipality"
                   onChangeText={(v) => update("city", v)}
                   onFocus={() => {
@@ -638,7 +671,7 @@ export default function PropertiesAddNewScreen() {
                   value={form.city}
                 />
                 <FieldInput
-                  editable={!useParentAddress}
+                  editable={!isUsingParentAddress}
                   label="Barangay / District"
                   onChangeText={(v) => update("barangay", v)}
                   onFocus={() => {
@@ -656,7 +689,7 @@ export default function PropertiesAddNewScreen() {
             )}
 
             <FieldInput
-              editable={!useParentAddress}
+              editable={!isUsingParentAddress}
               label="Address line 1"
               onChangeText={(v) => update("street", v)}
               onFocus={() => {
@@ -671,7 +704,7 @@ export default function PropertiesAddNewScreen() {
               value={form.street}
             />
             <FieldInput
-              editable={!useParentAddress}
+              editable={!isUsingParentAddress}
               label="Address line 2"
               onChangeText={(v) => update("street2", v)}
               onFocus={() => {
@@ -686,7 +719,7 @@ export default function PropertiesAddNewScreen() {
               value={form.street2}
             />
             <FieldInput
-              editable={!useParentAddress}
+              editable={!isUsingParentAddress}
               keyboardType="numeric"
               label="ZIP Code"
               onChangeText={(v) => update("zipCode", v)}
