@@ -7,6 +7,10 @@ import { getCashbooks } from "../../cashbooks/services/cashbookRepository";
 import { getAllMonthlyBillEntries } from "../../monthlyBilling/services/monthlyBillingRepository";
 import { getAllMonthlyOnlyBills } from "../../monthlyBilling/services/monthlyBillItemsRepository";
 import { getProperties } from "../../properties/services/propertyRepository";
+import {
+  getContracts,
+  getTenancies,
+} from "../../tenancy/services/tenancyRepository";
 import { getTenants } from "../../tenants/services/tenantRepository";
 import { getMeterConsumptionRecords } from "../services/reportsRepository";
 import type { ReportsData } from "../types";
@@ -25,6 +29,8 @@ export function useReports() {
         bills,
         properties,
         tenants,
+        tenancies,
+        contracts,
         monthlyBillEntries,
         monthlyOnlyBills,
         cashbooks,
@@ -34,6 +40,8 @@ export function useReports() {
         getBillingItems(),
         getProperties(),
         getTenants(),
+        getTenancies(),
+        getContracts(),
         getAllMonthlyBillEntries(),
         getAllMonthlyOnlyBills(),
         getCashbooks(),
@@ -44,6 +52,8 @@ export function useReports() {
         bills,
         properties,
         tenants,
+        tenancies,
+        contracts,
         monthlyBillEntries,
         monthlyOnlyBills,
         cashbooks,

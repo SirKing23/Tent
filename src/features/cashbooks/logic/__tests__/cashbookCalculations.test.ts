@@ -28,7 +28,6 @@ const book = (overrides: Partial<Cashbook> = {}): Cashbook => ({
   initialCashIn: 500,
   initialCashOut: 200,
   date: "",
-  autoCreateMonthly: false,
   createdAt: "",
   ...overrides,
 });

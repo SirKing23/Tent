@@ -9,6 +9,7 @@ import {
   getUtilityIcon,
   getUtilityIconStyle,
 } from "../../bills/components/utilityIcons";
+import { isRentBillId } from "../logic/monthlyBilling";
 import { MonthlyBillRow } from "./MonthlyBillRow";
 import { PaymentStatus } from "./PaymentStatus";
 import type {
@@ -279,7 +280,9 @@ export function UnitBillingCard({
                   ) : null}
                 </View>
                 <Text className="text-[10px] text-[#7c8ba1]" numberOfLines={1}>
-                  {SOURCE_LABELS[line.source]}
+                  {isRentBillId(line.bill.id)
+                    ? "Rent payment"
+                    : SOURCE_LABELS[line.source]}
                   {line.consumption !== undefined
                     ? ` · ${line.consumption} ${line.bill.displayUnit || "units"}`
                     : line.reading !== undefined

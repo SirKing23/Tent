@@ -1,5 +1,3 @@
-import type { Reminder } from "../types";
-
 /**
  * Web stub: browsers have no local scheduled notifications through
  * `expo-notifications`, so the calendar still works without device alerts.
@@ -17,5 +15,5 @@ export async function requestReminderNotificationPermission(): Promise<boolean> 
 }
 
 export async function syncReminderNotifications(
-  _reminders: Reminder[],
+  ..._args: unknown[]
 ): Promise<void> {}

@@ -7,7 +7,6 @@ export type Cashbook = {
   initialCashIn: number;
   initialCashOut: number;
   date: string;
-  autoCreateMonthly: boolean;
   createdAt: string;
 };
 

@@ -22,8 +22,19 @@ import {
 import { usePropertySummary } from "../features/properties/hooks/usePropertySummary";
 import { getPropertyCoverSource } from "../features/properties/logic/propertyCovers";
 import { getPropertyAddress } from "../features/properties/logic/propertyRules";
+import type { TenancyWithContracts } from "../features/tenancy/logic/occupancy";
+import {
+  PropertyHistorySection,
+  PropertyOccupancySection,
+} from "../features/tenancy/components/PropertyOccupancySection";
+import {
+  AssignTenantSheet,
+  ContractSheet,
+  MoveOutSheet,
+} from "../features/tenancy/components/OccupancySheets";
 import { getTenantName } from "../features/tenants/logic/tenantRules";
 import { resolvePhotoUri } from "../services/photoStorage";
+import { formatCurrency } from "../utils/currency";
 import { pluralize } from "../utils/text";
 
 type Tab = "details" | "gallery";
@@ -32,10 +43,26 @@ export default function PropertySummaryScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const router = useRouter();
 
-  const { property, summary } = usePropertySummary(id);
+  const {
+    property,
+    summary,
+    occupancy,
+    tenants,
+    assignTenant,
+    moveOut,
+    renewContract,
+    terminateContract,
+  } = usePropertySummary(id);
   const { photos, linkedBills, linkedTenants, parentBuilding } = summary;
   const [tab, setTab] = useState<Tab>("details");
   const [preview, setPreview] = useState<string | null>(null);
+  const [assignOpen, setAssignOpen] = useState(false);
+  const [moveOutTarget, setMoveOutTarget] =
+    useState<TenancyWithContracts | null>(null);
+  const [contractTarget, setContractTarget] = useState<{
+    entry: TenancyWithContracts;
+    manageable: boolean;
+  } | null>(null);
 
   return (
     <SafeAreaView edges={["bottom"]} style={styles.safe}>
@@ -145,6 +172,20 @@ export default function PropertySummaryScreen() {
 
             {tab === "details" ? (
               <View style={styles.card}>
+                <PropertyOccupancySection
+                  occupancy={occupancy}
+                  onAddTenant={() => setAssignOpen(true)}
+                  onMoveOut={() =>
+                    occupancy.activeTenancy &&
+                    setMoveOutTarget(occupancy.activeTenancy)
+                  }
+                  onOpenContract={(entry) =>
+                    setContractTarget({ entry, manageable: true })
+                  }
+                />
+
+                <View style={styles.divider} />
+
                 <PropertySummarySection title="Property Information">
                   <PropertySummaryRow label="Name" value={property.name} />
                   <PropertySummaryRow label="Type" value={property.type} />
@@ -152,6 +193,12 @@ export default function PropertySummaryScreen() {
                     <PropertySummaryRow
                       label="Parent Building"
                       value={parentBuilding?.name ?? "—"}
+                    />
+                  ) : null}
+                  {property.monthlyRent ? (
+                    <PropertySummaryRow
+                      label="Monthly rent"
+                      value={formatCurrency(property.monthlyRent)}
                     />
                   ) : null}
                 </PropertySummarySection>
@@ -207,6 +254,20 @@ export default function PropertySummaryScreen() {
                     ))
                   )}
                 </PropertySummarySection>
+
+                <View style={styles.divider} />
+
+                <PropertyHistorySection
+                  history={occupancy.history}
+                  onOpenEntry={(entry) =>
+                    setContractTarget({
+                      entry,
+                      manageable:
+                        entry.tenancy.id ===
+                        occupancy.activeTenancy?.tenancy.id,
+                    })
+                  }
+                />
               </View>
             ) : photos.length === 0 ? (
               <View style={styles.emptyState}>
@@ -260,6 +321,52 @@ export default function PropertySummaryScreen() {
           ) : null}
         </View>
       </Modal>
+
+      {assignOpen && property ? (
+        <AssignTenantSheet
+          occupancy={occupancy}
+          onClose={() => setAssignOpen(false)}
+          onSubmit={assignTenant}
+          property={property}
+          tenants={tenants}
+        />
+      ) : null}
+
+      {moveOutTarget ? (
+        <MoveOutSheet
+          entry={moveOutTarget}
+          onClose={() => setMoveOutTarget(null)}
+          onSubmit={(values) =>
+            moveOut({
+              tenancy: moveOutTarget.tenancy,
+              contracts: moveOutTarget.contracts,
+              ...values,
+            })
+          }
+        />
+      ) : null}
+
+      {contractTarget?.entry.currentContract ? (
+        <ContractSheet
+          entry={contractTarget.entry}
+          manageable={contractTarget.manageable}
+          onClose={() => setContractTarget(null)}
+          onRenew={(draft) =>
+            renewContract({
+              previousContract: contractTarget.entry.currentContract!,
+              propertyId: contractTarget.entry.tenancy.propertyId,
+              draft,
+            })
+          }
+          onTerminate={(date, reason) =>
+            terminateContract({
+              contractId: contractTarget.entry.currentContract!.id,
+              date,
+              reason,
+            })
+          }
+        />
+      ) : null}
     </SafeAreaView>
   );
 }

@@ -16,7 +16,6 @@ type CashbookDraft = {
   description: string;
   initialCashIn: string;
   initialCashOut: string;
-  autoCreateMonthly: boolean;
 };
 
 const EMPTY_CASHBOOK_DRAFT: CashbookDraft = {
@@ -24,7 +23,6 @@ const EMPTY_CASHBOOK_DRAFT: CashbookDraft = {
   description: "",
   initialCashIn: "",
   initialCashOut: "",
-  autoCreateMonthly: false,
 };
 
 export type CashbookLoadError = "not-found" | "failed" | null;
@@ -53,7 +51,6 @@ export function useCashbookForm(id?: string) {
             description: cashbook.description,
             initialCashIn: String(cashbook.initialCashIn ?? 0),
             initialCashOut: String(cashbook.initialCashOut ?? 0),
-            autoCreateMonthly: cashbook.autoCreateMonthly ?? false,
           });
           setDate(cashbook.date ? new Date(cashbook.date) : new Date());
           setLoadError(null);
@@ -90,7 +87,6 @@ export function useCashbookForm(id?: string) {
         initialCashIn: parseAmount(draft.initialCashIn),
         initialCashOut: parseAmount(draft.initialCashOut),
         date: date.toISOString(),
-        autoCreateMonthly: draft.autoCreateMonthly,
         createdAt: existing?.createdAt ?? new Date().toISOString(),
       });
       return validation;

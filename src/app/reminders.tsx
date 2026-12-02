@@ -16,7 +16,11 @@ import {
   countBillRemindersForDay,
   getBillReminderOccurrencesForDay,
 } from "../features/bills/logic/billReminders";
+import {
+  getContractReminderOccurrencesForDay,
+} from "../features/tenancy/logic/paymentSchedule";
 import { BillReminderCard } from "../features/reminders/components/BillReminderCard";
+import { ContractReminderCard } from "../features/reminders/components/ContractReminderCard";
 import { MonthCalendar } from "../features/reminders/components/MonthCalendar";
 import { ReminderCard } from "../features/reminders/components/ReminderCard";
 import { ReminderEditorSheet } from "../features/reminders/components/ReminderEditorSheet";
@@ -39,7 +43,18 @@ import type { Reminder, ReminderDraft } from "../features/reminders/types";
 import { formatDateLong } from "../utils/date";
 
 export default function RemindersScreen() {
-  const { reminders, bills, isLoading, isSaving, save, remove } = useReminders();
+  const {
+    reminders,
+    bills,
+    contracts,
+    tenancies,
+    tenants,
+    properties,
+    isLoading,
+    isSaving,
+    save,
+    remove,
+  } = useReminders();
   const { runWithoutAutoLock } = useAuth();
   const [visibleMonth, setVisibleMonth] = useState(() =>
     startOfMonth(new Date()),
@@ -65,12 +80,34 @@ export default function RemindersScreen() {
     [bills, selectedDate],
   );
 
-  const billReminderCounts = useCallback(
-    (day: Date) => countBillRemindersForDay(bills, day),
-    [bills],
+  // Contract reminders come from each contract's payment schedule and slots.
+  const contractDayReminders = useMemo(
+    () =>
+      getContractReminderOccurrencesForDay({
+        contracts,
+        tenancies,
+        tenants,
+        properties,
+        day: selectedDate,
+      }),
+    [contracts, properties, selectedDate, tenancies, tenants],
   );
 
-  const totalCount = dayReminders.length + billDayReminders.length;
+  const reminderCounts = useCallback(
+    (day: Date) =>
+      countBillRemindersForDay(bills, day) +
+      getContractReminderOccurrencesForDay({
+        contracts,
+        tenancies,
+        tenants,
+        properties,
+        day,
+      }).length,
+    [bills, contracts, properties, tenancies, tenants],
+  );
+
+  const totalCount =
+    dayReminders.length + billDayReminders.length + contractDayReminders.length;
   const selectedIsToday = isSameDay(selectedDate, new Date());
   const dateLabel = formatDateLong(selectedDate);
   const countLabel =
@@ -161,7 +198,7 @@ export default function RemindersScreen() {
         showsVerticalScrollIndicator={false}
       >
         <MonthCalendar
-          extraCountForDay={billReminderCounts}
+          extraCountForDay={reminderCounts}
           month={visibleMonth}
           onSelectDate={handleSelectDate}
           onChangeMonth={handleChangeMonth}
@@ -238,6 +275,18 @@ export default function RemindersScreen() {
                   router.push({
                     pathname: "/bills-AddNewBill",
                     params: { id: occurrence.bill.id },
+                  })
+                }
+              />
+            ))}
+            {contractDayReminders.map((occurrence) => (
+              <ContractReminderCard
+                key={`${occurrence.contract.id}-${occurrence.slot.offset}-${occurrence.date.getTime()}`}
+                occurrence={occurrence}
+                onPress={() =>
+                  router.push({
+                    pathname: "/properties-summary",
+                    params: { id: occurrence.tenancy.propertyId },
                   })
                 }
               />

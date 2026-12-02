@@ -15,6 +15,7 @@ const makeProperty = (overrides: Partial<Property> = {}): Property => ({
   province: "Metro Manila",
   zipCode: "1210",
   country: "Philippines",
+  monthlyRent: null,
   photos: [],
   billIds: [],
   subMeterBillIds: [],

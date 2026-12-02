@@ -14,6 +14,8 @@ export type Property = {
   province: string;
   zipCode: string;
   country: string;
+  /** Saved rent billed every month for this property; `null` when not rented. */
+  monthlyRent: number | null;
   // Photos (stored as JSON array of app-private paths)
   photos: string[];
   // Relations (stored as JSON arrays of IDs)

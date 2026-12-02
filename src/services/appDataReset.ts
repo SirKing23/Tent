@@ -13,6 +13,8 @@ export const RESETTABLE_TABLES = [
   "cashbooks",
   "monthly_bill_entries",
   "monthly_bill_items",
+  "contracts",
+  "tenancies",
   "properties",
   "tenants",
   "billing_items",

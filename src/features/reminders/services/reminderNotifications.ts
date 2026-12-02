@@ -11,6 +11,13 @@ import {
   describeBillReminderAlert,
 } from "../../bills/logic/billReminders";
 import type { BillingItem } from "../../bills/types";
+import type { Property } from "../../properties/types";
+import {
+  buildUpcomingContractReminderOccurrences,
+  describeContractReminderAlert,
+} from "../../tenancy/logic/paymentSchedule";
+import type { Contract, Tenancy } from "../../tenancy/types";
+import type { Tenant } from "../../tenants/types";
 import { buildUpcomingReminderOccurrences } from "../logic/reminderCalendar";
 import type { Reminder } from "../types";
 
@@ -46,6 +53,20 @@ const billOccurrenceId = (
   date: Date,
 ): string => `${NOTIFICATION_PREFIX}bill-${billId}-${offset}-${date.getTime()}`;
 
+const contractOccurrenceId = (
+  contractId: string,
+  offset: number,
+  date: Date,
+): string =>
+  `${NOTIFICATION_PREFIX}contract-${contractId}-${offset}-${date.getTime()}`;
+
+type ContractAlertSource = {
+  contracts: readonly Contract[];
+  tenancies: readonly Tenancy[];
+  tenants: readonly Tenant[];
+  properties: readonly Property[];
+};
+
 type ReminderAlert = {
   id: string;
   title: string;
@@ -53,11 +74,17 @@ type ReminderAlert = {
   date: Date;
 };
 
-/** Manual reminders and bill reminders in one ordered list. */
+/** Manual, bill, and contract reminders in one ordered list. */
 const buildAlerts = (
   reminders: readonly Reminder[],
   bills: readonly BillingItem[],
   from: Date,
+  contractSource: ContractAlertSource = {
+    contracts: [],
+    tenancies: [],
+    tenants: [],
+    properties: [],
+  },
 ): ReminderAlert[] => {
   const manual = buildUpcomingReminderOccurrences(
     [...reminders],
@@ -85,7 +112,21 @@ const buildAlerts = (
     date: occurrence.date,
   }));
 
-  return [...manual, ...billAlerts]
+  const contractAlerts = buildUpcomingContractReminderOccurrences({
+    ...contractSource,
+    from,
+    limit: MAX_SCHEDULED,
+  }).map((occurrence) => ({
+    id: contractOccurrenceId(
+      occurrence.contract.id,
+      occurrence.slot.offset,
+      occurrence.date,
+    ),
+    ...describeContractReminderAlert(occurrence),
+    date: occurrence.date,
+  }));
+
+  return [...manual, ...billAlerts, ...contractAlerts]
     .sort((a, b) => a.date.getTime() - b.date.getTime())
     .slice(0, MAX_SCHEDULED);
 };
@@ -155,13 +196,22 @@ export async function requestReminderNotificationPermission(): Promise<boolean> 
 export async function syncReminderNotifications(
   reminders: Reminder[],
   bills: readonly BillingItem[] = [],
+  contracts: readonly Contract[] = [],
+  tenancies: readonly Tenancy[] = [],
+  tenants: readonly Tenant[] = [],
+  properties: readonly Property[] = [],
 ): Promise<void> {
   try {
     await configureReminderNotifications();
     if (!(await hasReminderNotificationPermission())) return;
 
     const now = new Date();
-    const upcoming = buildAlerts(reminders, bills, now);
+    const upcoming = buildAlerts(reminders, bills, now, {
+      contracts,
+      tenancies,
+      tenants,
+      properties,
+    });
     const desiredIds = new Set(upcoming.map((alert) => alert.id));
 
     const scheduled = await Notifications.getAllScheduledNotificationsAsync();

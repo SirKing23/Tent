@@ -43,6 +43,7 @@ const property = (overrides: Partial<Property> = {}): Property => ({
   province: "",
   zipCode: "",
   country: "Philippines",
+  monthlyRent: null,
   photos: [],
   billIds: [],
   subMeterBillIds: [],
@@ -288,7 +289,6 @@ describe("buildActivityFeed", () => {
       initialCashIn: 0,
       initialCashOut: 0,
       date: "",
-      autoCreateMonthly: false,
       createdAt: "",
     },
   ];

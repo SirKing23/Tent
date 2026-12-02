@@ -60,14 +60,26 @@ describe("getKeyboardLift", () => {
     ).toBe(0);
   });
 
-  it("adds the navigation bar inset back that Android leaves out", () => {
-    // Android reports 340 of keyboard; the 48pt navigation bar sits under it,
-    // so lifting by 340 alone lets the keyboard's toolbar cover the sheet.
+  it("uses the keyboard's own top edge, not the height plus an inset", () => {
+    // Android reports the keyboard without its toolbar row, so adding the
+    // 48pt navigation-bar inset raised the sheet above the keyboard and left a
+    // gap. The measured top edge is authoritative.
     expect(
       getKeyboardLift({
         keyboardHeight: 340,
         keyboardTop: 460,
         rootHeight: 800,
+        bottomInset: 48,
+      }),
+    ).toBe(340);
+  });
+
+  it("still lifts by the inset when the root is not measured yet", () => {
+    expect(
+      getKeyboardLift({
+        keyboardHeight: 340,
+        keyboardTop: 460,
+        rootHeight: 0,
         bottomInset: 48,
       }),
     ).toBe(340 + 48);

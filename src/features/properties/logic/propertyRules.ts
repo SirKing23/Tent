@@ -201,6 +201,7 @@ export const propertyToDraft = (property: Property): PropertyDraft => ({
   province: property.province,
   zipCode: property.zipCode,
   country: property.country,
+  monthlyRent: property.monthlyRent ?? null,
   photos: property.photos ?? [],
   billIds: property.billIds,
   subMeterBillIds: property.subMeterBillIds ?? [],
@@ -272,6 +273,10 @@ export const buildPropertyRecord = ({
   province: draft.province.trim(),
   zipCode: draft.zipCode.trim(),
   country: draft.country.trim() || "Philippines",
+  monthlyRent:
+    draft.monthlyRent !== null && draft.monthlyRent > 0
+      ? draft.monthlyRent
+      : null,
   photos: [...persistedPhotos],
   billIds: draft.billIds,
   subMeterBillIds: pruneSubMeterBillIds({

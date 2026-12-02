@@ -1,4 +1,3 @@
-import { Ionicons } from "@expo/vector-icons";
 import DateTimePicker, {
   DateTimePickerEvent,
 } from "@react-native-community/datetimepicker";
@@ -152,29 +151,6 @@ export default function CashbookFormScreen() {
                 onPress={() => setShowDatePicker(true)}
                 value={formatDateMDY(date)}
               />
-
-              <Pressable
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: draft.autoCreateMonthly }}
-                onPress={() =>
-                  update("autoCreateMonthly", !draft.autoCreateMonthly)
-                }
-                style={styles.checkRow}
-              >
-                <View
-                  style={[
-                    styles.checkbox,
-                    draft.autoCreateMonthly && styles.checkboxChecked,
-                  ]}
-                >
-                  {draft.autoCreateMonthly ? (
-                    <Ionicons color="#fff" name="checkmark" size={14} />
-                  ) : null}
-                </View>
-                <Text style={styles.checkLabel}>
-                  Auto create monthly notebook
-                </Text>
-              </Pressable>
             </>
           )}
 
@@ -238,32 +214,6 @@ const styles = StyleSheet.create({
     paddingVertical: 32,
     textAlign: "center",
   },
-  checkRow: {
-    alignItems: "center",
-    backgroundColor: "#fff",
-    borderColor: "#dfe7f0",
-    borderRadius: 14,
-    borderWidth: 1,
-    flexDirection: "row",
-    gap: 12,
-    marginBottom: 14,
-    paddingHorizontal: 14,
-    paddingVertical: 14,
-  },
-  checkbox: {
-    alignItems: "center",
-    backgroundColor: "#fff",
-    borderColor: "#c4d0e0",
-    borderRadius: 7,
-    borderWidth: 2,
-    flexShrink: 0,
-    height: 24,
-    justifyContent: "center",
-    width: 24,
-  },
-  checkboxChecked: { backgroundColor: "#0f766e", borderColor: "#0f766e" },
-  checkLabel: { color: "#29466c", flex: 1, fontSize: 13, fontWeight: "700" },
-
   modalOverlay: {
     backgroundColor: "rgba(4,10,24,0.32)",
     flex: 1,

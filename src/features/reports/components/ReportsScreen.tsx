@@ -295,6 +295,8 @@ export function ReportsScreen() {
             properties: data.properties,
             bills: data.bills,
             tenants: data.tenants,
+            tenancies: data.tenancies,
+            contracts: data.contracts,
             entries: data.monthlyBillEntries,
             monthlyOnlyBills: data.monthlyOnlyBills,
           })

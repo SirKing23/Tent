@@ -7,6 +7,11 @@ import { getBillingItems } from "../../bills/services/billingRepository";
 import type { BillingItem } from "../../bills/types";
 import { getProperties } from "../../properties/services/propertyRepository";
 import type { Property } from "../../properties/types";
+import {
+  getContracts,
+  getTenancies,
+} from "../../tenancy/services/tenancyRepository";
+import type { Contract, Tenancy } from "../../tenancy/types";
 import { getTenants } from "../../tenants/services/tenantRepository";
 import type { Tenant } from "../../tenants/types";
 import {
@@ -36,6 +41,8 @@ export function useMonthlyBilling(period: string) {
   const [properties, setProperties] = useState<Property[]>([]);
   const [bills, setBills] = useState<BillingItem[]>([]);
   const [tenants, setTenants] = useState<Tenant[]>([]);
+  const [tenancies, setTenancies] = useState<Tenancy[]>([]);
+  const [contracts, setContracts] = useState<Contract[]>([]);
   const [entries, setEntries] = useState<MonthlyBillEntry[]>([]);
   const [monthlyOnlyBills, setMonthlyOnlyBills] = useState<MonthlyOnlyBill[]>(
     [],
@@ -52,6 +59,8 @@ export function useMonthlyBilling(period: string) {
       loadedProperties,
       loadedBills,
       loadedTenants,
+      loadedTenancies,
+      loadedContracts,
       loadedEntries,
       loadedMonthlyOnlyBills,
       loadedPreviousEntries,
@@ -59,6 +68,8 @@ export function useMonthlyBilling(period: string) {
       getProperties(),
       getBillingItems(),
       getTenants(),
+      getTenancies(),
+      getContracts(),
       getMonthlyBillEntries(period),
       getMonthlyOnlyBills(period),
       getMonthlyBillEntries(previousPeriod),
@@ -66,6 +77,8 @@ export function useMonthlyBilling(period: string) {
     setProperties(loadedProperties);
     setBills(loadedBills);
     setTenants(loadedTenants);
+    setTenancies(loadedTenancies);
+    setContracts(loadedContracts);
     setEntries(loadedEntries);
     setMonthlyOnlyBills(loadedMonthlyOnlyBills);
     setPreviousEntries(loadedPreviousEntries);
@@ -92,8 +105,19 @@ export function useMonthlyBilling(period: string) {
       bills: monthlyBills.bills,
       tenants,
       entries,
+      tenancies,
+      contracts,
     });
-  }, [bills, entries, monthlyOnlyBills, period, properties, tenants]);
+  }, [
+    bills,
+    contracts,
+    entries,
+    monthlyOnlyBills,
+    period,
+    properties,
+    tenancies,
+    tenants,
+  ]);
 
   const entryFor = useCallback(
     (propertyId: string, billingItemId: string) =>

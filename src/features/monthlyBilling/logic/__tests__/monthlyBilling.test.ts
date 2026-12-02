@@ -1,10 +1,12 @@
 import type { BillingItem } from "../../../bills/types";
 import type { Property } from "../../../properties/types";
+import type { Contract, Tenancy } from "../../../tenancy/types";
 import type { Tenant } from "../../../tenants/types";
 import type { MonthlyBillEntry } from "../../types";
 import {
   buildMonthlyBillingReport,
   getBillDefaultAmount,
+  getRentBillId,
   mergeMonthlyOnlyBills,
   resolveBillingHighlight,
   suggestPreviousReading,
@@ -36,6 +38,7 @@ const property = (overrides: Partial<Property> = {}): Property => ({
   province: "Metro Manila",
   zipCode: "",
   country: "Philippines",
+  monthlyRent: null,
   photos: [],
   billIds: [],
   subMeterBillIds: [],
@@ -79,23 +82,66 @@ const entry = (overrides: Partial<MonthlyBillEntry> = {}): MonthlyBillEntry => (
   ...overrides,
 });
 
+const tenancy = (overrides: Partial<Tenancy> = {}): Tenancy => ({
+  id: "tenancy-1",
+  propertyId: "building-1",
+  tenantId: "tenant-1",
+  moveInDate: "2026-01-01",
+  moveOutDate: null,
+  status: "Active",
+  moveOutReason: "",
+  notes: "",
+  createdAt: "2026-01-01T00:00:00.000Z",
+  ...overrides,
+});
+
+const contract = (overrides: Partial<Contract> = {}): Contract => ({
+  id: "contract-1",
+  tenancyId: "tenancy-1",
+  contractNumber: "C-0001",
+  startDate: "2026-01-01",
+  endDate: "2026-12-31",
+  monthlyRent: 15000,
+  securityDeposit: 0,
+  advancePayment: 0,
+  paymentFrequency: "Monthly",
+  paymentDueDay: 1,
+  paymentWeekday: null,
+  paymentDueDates: [],
+  leaseType: "Fixed-term",
+  terms: "",
+  status: "Active",
+  terminationDate: null,
+  terminationReason: "",
+  createdAt: "2026-01-01T00:00:00.000Z",
+  ...overrides,
+});
+
 const buildReport = ({
   bills = [bill()],
   properties,
   tenants = [],
   entries = [],
+  tenancies = [],
+  contracts = [],
+  period = "2026-11",
 }: {
   bills?: BillingItem[];
   properties: Property[];
   tenants?: Tenant[];
   entries?: MonthlyBillEntry[];
+  tenancies?: Tenancy[];
+  contracts?: Contract[];
+  period?: string;
 }) =>
   buildMonthlyBillingReport({
-    period: "2026-11",
+    period,
     properties,
     bills,
     tenants,
     entries,
+    tenancies,
+    contracts,
   });
 
 describe("metered bills with sub-meters", () => {
@@ -776,5 +822,182 @@ describe("bill default amounts", () => {
     expect(suggestUnitAmount(fixed, "sub-meter")).toBeUndefined();
     expect(suggestUnitAmount(fixed, "split")).toBeUndefined();
     expect(suggestUnitAmount(fixed, "per-person")).toBeUndefined();
+  });
+});
+
+describe("saved monthly rent", () => {
+  it("bills a building's saved rent even with no linked bills", () => {
+    const result = buildReport({
+      bills: [],
+      properties: [property({ monthlyRent: 15000 })],
+    });
+
+    const line = result.buildings[0].lines[0];
+    expect(line.bill.name).toBe("Rent");
+    expect(line.bill.utilityType).toBe("Rent");
+    expect(line.invoiceAmount).toBe(15000);
+    expect(line.missing).toBe(false);
+    expect(result.totals).toMatchObject({
+      gross: 15000,
+      tenantCovered: 0,
+      ownerNet: 15000,
+      missingCount: 0,
+    });
+  });
+
+  it("adds the saved rent to a unit's lines and totals", () => {
+    const result = buildReport({
+      bills: [],
+      properties: [property(), unit({ monthlyRent: 8000 })],
+    });
+
+    const unitBilling = result.buildings[0].units[0];
+    expect(unitBilling.lines[0].bill.name).toBe("Rent");
+    expect(unitBilling.lines[0].amount).toBe(8000);
+    expect(unitBilling.lines[0].status).toBe("recorded");
+    expect(unitBilling.total).toBe(8000);
+    expect(result.buildings[0].unitSummary).toMatchObject({
+      billCount: 1,
+      unpaidCount: 1,
+      total: 8000,
+    });
+  });
+
+  it("lets a recorded amount override the saved rent for one month", () => {
+    const result = buildReport({
+      bills: [],
+      properties: [property({ monthlyRent: 15000 })],
+      entries: [
+        entry({
+          billingItemId: getRentBillId("building-1"),
+          amount: 14000,
+          paidAt: "2026-11-05T10:00:00.000Z",
+        }),
+      ],
+    });
+
+    const line = result.buildings[0].lines[0];
+    expect(line.invoiceAmount).toBe(14000);
+    expect(line.entry?.paidAt).toBe("2026-11-05T10:00:00.000Z");
+    expect(result.totals.paidCount).toBe(1);
+    expect(result.totals.unpaidCount).toBe(0);
+  });
+
+  it("adds no rent line when the property has no saved rent", () => {
+    const result = buildReport({ bills: [], properties: [property(), unit()] });
+
+    expect(result.buildings[0].lines).toHaveLength(0);
+    expect(result.buildings[0].units[0].lines).toHaveLength(0);
+    expect(result.totals.gross).toBe(0);
+  });
+
+  it("bills rent only for months a tenancy covers", () => {
+    const vacantMonth = buildReport({
+      bills: [],
+      properties: [property({ monthlyRent: 15000 })],
+      tenancies: [
+        tenancy({ moveOutDate: "2026-10-31", status: "Completed" }),
+      ],
+    });
+    expect(vacantMonth.buildings[0].lines).toHaveLength(0);
+
+    const coveredMonth = buildReport({
+      bills: [],
+      properties: [property({ monthlyRent: 15000 })],
+      tenancies: [tenancy({ moveOutDate: "2026-12-31" })],
+    });
+    expect(coveredMonth.buildings[0].lines[0].invoiceAmount).toBe(15000);
+  });
+
+  it("bills a quarterly contract only in its payment months", () => {
+    const quarterlyUnit = unit({
+      id: "unit-quarterly",
+      parentBuildingId: null,
+      monthlyRent: 5000,
+    });
+    const quarterlyContract = contract({
+      paymentFrequency: "Quarterly",
+      startDate: "2026-12-01",
+      endDate: "2027-12-01",
+      monthlyRent: 5000,
+      paymentDueDates: [
+        "2027-01-01",
+        "2027-04-01",
+        "2027-07-01",
+        "2027-10-01",
+      ],
+    });
+    const quarterlyTenancy = tenancy({
+      id: "tenancy-1",
+      propertyId: "unit-quarterly",
+      moveInDate: "2026-12-01",
+    });
+
+    const january = buildReport({
+      bills: [],
+      properties: [quarterlyUnit],
+      tenancies: [quarterlyTenancy],
+      contracts: [quarterlyContract],
+      period: "2027-01",
+    });
+    const rentLine = january.units[0].lines.find((line) =>
+      line.bill.id.startsWith("property-rent:"),
+    );
+    expect(rentLine?.amount).toBe(15000);
+    expect(rentLine?.status).toBe("recorded");
+    expect(january.units[0].total).toBe(15000);
+
+    const february = buildReport({
+      bills: [],
+      properties: [quarterlyUnit],
+      tenancies: [quarterlyTenancy],
+      contracts: [quarterlyContract],
+      period: "2027-02",
+    });
+    expect(february.units[0].lines).toHaveLength(0);
+  });
+
+  it("shows a scheduled rent payment without an amount so it can be filled", () => {
+    const result = buildReport({
+      bills: [],
+      properties: [unit({ id: "unit-quarterly", parentBuildingId: null })],
+      tenancies: [
+        tenancy({
+          propertyId: "unit-quarterly",
+          moveInDate: "2026-12-01",
+        }),
+      ],
+      contracts: [
+        contract({
+          paymentFrequency: "Quarterly",
+          startDate: "2026-12-01",
+          endDate: "2027-12-01",
+          monthlyRent: 0,
+          paymentDueDates: ["2027-01-01"],
+        }),
+      ],
+      period: "2027-01",
+    });
+
+    const rentLine = result.units[0].lines.find((line) =>
+      line.bill.id.startsWith("property-rent:"),
+    );
+    expect(rentLine?.amount).toBeUndefined();
+    expect(rentLine?.status).toBe("missing");
+  });
+
+  it("still shows a recorded rent amount outside a tenancy period", () => {
+    const result = buildReport({
+      bills: [],
+      properties: [property({ monthlyRent: 15000 })],
+      tenancies: [
+        tenancy({ moveOutDate: "2026-10-31", status: "Completed" }),
+      ],
+      entries: [
+        entry({ billingItemId: getRentBillId("building-1"), amount: 9500 }),
+      ],
+    });
+
+    expect(result.buildings[0].lines[0].invoiceAmount).toBe(9500);
   });
 });

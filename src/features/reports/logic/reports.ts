@@ -7,6 +7,7 @@ import {
   mergeMonthlyOnlyBills,
 } from "../../monthlyBilling/logic/monthlyBilling";
 import type { Property } from "../../properties/types";
+import type { Contract, Tenancy } from "../../tenancy/types";
 import type { Tenant } from "../../tenants/types";
 import { getCurrentPeriod, shiftPeriod } from "../../../utils/period";
 import type { MeterConsumptionRecord } from "../types";
@@ -121,6 +122,8 @@ export const buildBillingHistory = ({
   properties,
   bills,
   tenants,
+  tenancies = [],
+  contracts = [],
   entries,
   monthlyOnlyBills,
   count = 12,
@@ -128,6 +131,8 @@ export const buildBillingHistory = ({
   properties: readonly Property[];
   bills: readonly BillingItem[];
   tenants: readonly Tenant[];
+  tenancies?: readonly Tenancy[];
+  contracts?: readonly Contract[];
   entries: readonly MonthlyBillEntry[];
   monthlyOnlyBills: readonly MonthlyOnlyBill[];
   count?: number;
@@ -154,6 +159,8 @@ export const buildBillingHistory = ({
       bills: merged.bills,
       tenants: [...tenants],
       entries: [...entries],
+      tenancies,
+      contracts,
     });
 
     let billed = 0;

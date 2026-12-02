@@ -26,6 +26,7 @@ const property = (overrides: Partial<Property> = {}): Property => ({
   province: "Metro Manila",
   zipCode: "1200",
   country: "Philippines",
+  monthlyRent: null,
   photos: [],
   billIds: [],
   subMeterBillIds: [],
@@ -319,6 +320,30 @@ describe("record building", () => {
       subMeterBillIds: ["consumption"],
       createdAt: "2026-02-01T00:00:00.000Z",
     });
+  });
+
+  it("saves a positive monthly rent and maps it back to the draft", () => {
+    const input = {
+      id: "property-1",
+      persistedPhotos: [],
+      bills: [],
+      parentBillIds: undefined,
+      createdAt: "2026-02-01T00:00:00.000Z",
+    };
+    const record = buildPropertyRecord({
+      ...input,
+      draft: { ...propertyToDraft(property()), monthlyRent: 12000 },
+    });
+
+    expect(record.monthlyRent).toBe(12000);
+    expect(propertyToDraft(record).monthlyRent).toBe(12000);
+
+    const cleared = buildPropertyRecord({
+      ...input,
+      draft: { ...propertyToDraft(property()), monthlyRent: 0 },
+    });
+
+    expect(cleared.monthlyRent).toBeNull();
   });
 
   it("keeps only fixed shares on units for linked fixed bills", () => {

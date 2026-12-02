@@ -16,6 +16,7 @@ import {
 } from "../../monthlyBilling/services/monthlyBillingRepository";
 import { getProperties } from "../../properties/services/propertyRepository";
 import { getRemindersForDay } from "../../reminders/logic/reminderCalendar";
+import { getContracts, getTenancies } from "../../tenancy/services/tenancyRepository";
 import { getReminders } from "../../reminders/services/reminderRepository";
 import type { Reminder } from "../../reminders/types";
 import { getTenants } from "../../tenants/services/tenantRepository";
@@ -70,6 +71,8 @@ export function useDashboard() {
         properties,
         bills,
         tenants,
+        tenancies,
+        contracts,
         entries,
         monthlyOnlyBills,
         cashbookEntries,
@@ -79,6 +82,8 @@ export function useDashboard() {
         getProperties(),
         getBillingItems(),
         getTenants(),
+        getTenancies(),
+        getContracts(),
         getMonthlyBillEntries(period),
         getMonthlyOnlyBills(period),
         getCashbookEntries(),
@@ -99,6 +104,8 @@ export function useDashboard() {
         bills: merged.bills,
         tenants,
         entries,
+        tenancies,
+        contracts,
       });
       const units = buildDashboardUnits(report);
       const now = new Date();

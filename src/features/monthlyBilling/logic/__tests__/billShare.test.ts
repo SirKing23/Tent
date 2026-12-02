@@ -40,6 +40,7 @@ const property = (overrides: Partial<Property> = {}): Property => ({
   province: "Metro Manila",
   zipCode: "",
   country: "Philippines",
+  monthlyRent: null,
   photos: [],
   billIds: [],
   subMeterBillIds: [],

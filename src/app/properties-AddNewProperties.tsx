@@ -22,10 +22,12 @@ import {
   Text,
   TextInput,
   View,
+  type ViewInstance,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { FORM_SCROLL_OFFSET } from "../constants/ui";
+import { getRevealOffset } from "../hooks/useKeyboardAwareScroll";
 import {
   getUtilityIcon,
   getUtilityIconStyle,
@@ -37,6 +39,7 @@ import {
 } from "../features/bills/logic/billingRules";
 import type { BillingItem } from "../features/bills/types";
 import { AddressPickerSheet } from "../features/properties/components/AddressPickerSheet";
+import { PropertyContractsStep } from "../features/tenancy/components/PropertyContractsStep";
 import {
   BillDetailModal,
   TenantDetailModal,
@@ -75,10 +78,11 @@ const STEPS = [
   "Property Info",
   "Bills",
   "Tenants",
+  "Contracts",
   "Photos",
   "Summary",
 ] as const;
-type Step = 0 | 1 | 2 | 3 | 4;
+type Step = 0 | 1 | 2 | 3 | 4 | 5;
 
 // ─── Main screen ─────────────────────────────────────────────────────────────
 
@@ -114,6 +118,12 @@ export default function PropertiesAddNewScreen() {
     toggleFixedShare,
     setFixedShareAmount,
     toggleTenant,
+    contractFor,
+    updateContract,
+    noContractNeeded,
+    setNoContractNeeded,
+    getContractChanges,
+    validateContracts,
     addPhotos,
     removePhoto,
     save: saveProperty,
@@ -127,6 +137,11 @@ export default function PropertiesAddNewScreen() {
   const [previewTenant, setPreviewTenant] = useState<Tenant | null>(null);
   const [typeMenuOpen, setTypeMenuOpen] = useState(false);
   const [buildingMenuOpen, setBuildingMenuOpen] = useState(false);
+
+  const selectedTenants = useMemo(
+    () => tenants.filter((tenant) => form.tenantIds.includes(tenant.id)),
+    [form.tenantIds, tenants],
+  );
 
   // "Use parent building address" toggle
   const [useParentAddress, setUseParentAddress] = useState(false);
@@ -243,12 +258,68 @@ export default function PropertiesAddNewScreen() {
     });
   }, []);
 
+  // Steps without registered field positions (Bills, Tenants, Contracts…) are
+  // measured instead, so their inputs also clear the keyboard.
+  const viewportRef = useRef<ViewInstance>(null);
+  const scrollOffset = useRef(0);
+
+  /** Scrolls whichever input is focused above the keyboard. */
+  const measureAndReveal = useCallback(() => {
+    const input = TextInput.State.currentlyFocusedInput();
+    if (!input) return;
+
+    input.measureInWindow((_x, fieldYValue, _width, fieldHeight) => {
+      viewportRef.current?.measureInWindow(
+        (_viewX, viewportY, _viewWidth, viewportHeight) => {
+          const offset = getRevealOffset({
+            fieldY: fieldYValue,
+            fieldHeight,
+            viewportY,
+            viewportHeight,
+          });
+          if (offset === 0) return;
+          scrollRef.current?.scrollTo({
+            y: Math.max(0, scrollOffset.current + offset),
+            animated: true,
+          });
+        },
+      );
+    });
+  }, []);
+
+  // With the keyboard already open the layout is final, so move right away.
+  const revealFocusedInput = useCallback(() => {
+    if (Keyboard.isVisible()) measureAndReveal();
+  }, [measureAndReveal]);
+
   useEffect(() => {
-    const sub = Keyboard.addListener("keyboardDidShow", () =>
-      scrollToField(focusedField.current),
-    );
-    return () => sub.remove();
-  }, [scrollToField]);
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let frame: number | null = null;
+
+    const sub = Keyboard.addListener("keyboardDidShow", () => {
+      if (focusedField.current) {
+        scrollToField(focusedField.current);
+        return;
+      }
+      // Let the keyboard padding land before measuring the visible area.
+      timer = setTimeout(() => {
+        frame = requestAnimationFrame(() => {
+          frame = requestAnimationFrame(measureAndReveal);
+        });
+      }, 50);
+    });
+
+    return () => {
+      sub.remove();
+      if (timer) clearTimeout(timer);
+      if (frame !== null) cancelAnimationFrame(frame);
+    };
+  }, [measureAndReveal, scrollToField]);
+
+  // A field remembered on a previous step must not steer the current one.
+  useEffect(() => {
+    focusedField.current = null;
+  }, [step]);
 
   // ── photos ─────────────────────────────────────────────────────────────────
 
@@ -279,9 +350,19 @@ export default function PropertiesAddNewScreen() {
     return true;
   };
 
+  const validateStep3 = () => {
+    const validation = validateContracts();
+    if (!validation.valid) {
+      Alert.alert(validation.title, validation.message);
+      return false;
+    }
+    return true;
+  };
+
   const goNext = () => {
     if (step === 0 && !validateStep0()) return;
-    setStep((s) => Math.min(s + 1, 4) as Step);
+    if (step === 3 && !validateStep3()) return;
+    setStep((s) => Math.min(s + 1, 5) as Step);
     scrollRef.current?.scrollTo({ y: 0, animated: false });
   };
 
@@ -293,13 +374,14 @@ export default function PropertiesAddNewScreen() {
   const goToStep = (targetStep: Step) => {
     if (!id || targetStep === step) return;
     if (targetStep > step && step === 0 && !validateStep0()) return;
+    if (targetStep > step && step === 3 && !validateStep3()) return;
     setStep(targetStep);
     scrollRef.current?.scrollTo({ y: 0, animated: false });
   };
 
   // ── save ───────────────────────────────────────────────────────────────────
 
-  const save = async () => {
+  const persist = async () => {
     try {
       await saveProperty();
       router.back();
@@ -310,6 +392,26 @@ export default function PropertiesAddNewScreen() {
         "The property could not be saved. Please try again.",
       );
     }
+  };
+
+  const save = () => {
+    if (!validateStep3()) return;
+
+    const changes = getContractChanges();
+    if (changes.length === 0) {
+      void persist();
+      return;
+    }
+
+    const contracts = changes.map((change) => change.contractNumber).join(", ");
+    Alert.alert(
+      "Replace existing contract?",
+      `${contracts} will be terminated automatically and this edited contract will become the new contract. The previous contract stays in the property history.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        { text: "Save changes", onPress: () => void persist() },
+      ],
+    );
   };
 
   const remove = () => {
@@ -362,20 +464,39 @@ export default function PropertiesAddNewScreen() {
         }}
       />
 
-      {/* ── Progress indicator ───────────────────────────────────────────── */}
-      <View style={styles.progress}>
-        {STEPS.map((label, i) => {
-          const targetStep = i as Step;
-          return (
-            <Pressable
-              key={label}
-              accessibilityLabel={`Go to ${label} step`}
-              accessibilityRole="button"
-              accessibilityState={{ disabled: !id, selected: i === step }}
-              disabled={!id}
-              onPress={() => goToStep(targetStep)}
-              style={styles.progressItem}
-            >
+      {/* ── Step header: tabs when editing, numbered progress when creating ── */}
+      {id ? (
+        <View style={styles.stepTabsWrap}>
+          <ScrollView
+            contentContainerStyle={styles.stepTabs}
+            horizontal
+            showsHorizontalScrollIndicator={false}
+          >
+            {STEPS.map((label, i) => (
+              <Pressable
+                key={label}
+                accessibilityLabel={`Go to ${label}`}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: i === step }}
+                onPress={() => goToStep(i as Step)}
+                style={[styles.stepTab, i === step && styles.stepTabActive]}
+              >
+                <Text
+                  style={[
+                    styles.stepTabText,
+                    i === step && styles.stepTabTextActive,
+                  ]}
+                >
+                  {label}
+                </Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        </View>
+      ) : (
+        <View style={styles.progress}>
+          {STEPS.map((label, i) => (
+            <View key={label} style={styles.progressItem}>
               <View
                 style={[
                   styles.progressDot,
@@ -405,18 +526,23 @@ export default function PropertiesAddNewScreen() {
               >
                 {label}
               </Text>
-            </Pressable>
-          );
-        })}
-      </View>
+            </View>
+          ))}
+        </View>
+      )}
 
       {/* ── Scrollable content & Nav wrapped in KeyboardAvoidingView ───────── */}
       <KeyboardAvoidingView behavior="padding" style={styles.flex}>
+        <View ref={viewportRef} style={styles.flex}>
         <ScrollView
           ref={scrollRef}
           contentContainerStyle={styles.content}
           keyboardDismissMode="on-drag"
           keyboardShouldPersistTaps="handled"
+          onScroll={(event) => {
+            scrollOffset.current = event.nativeEvent.contentOffset.y;
+          }}
+          scrollEventThrottle={16}
           showsVerticalScrollIndicator={false}
           style={styles.flex}
         >
@@ -424,7 +550,7 @@ export default function PropertiesAddNewScreen() {
         {step === 0 && (
           <View>
             <SectionHeader
-              eyebrow="Step 1 of 5"
+              eyebrow="Step 1 of 6"
               title={
                 id
                   ? "Edit Property Info"
@@ -786,7 +912,7 @@ export default function PropertiesAddNewScreen() {
           <View>
             <View style={styles.sectionHeaderRow}>
               <SectionHeader
-                eyebrow="Step 2 of 5"
+                eyebrow="Step 2 of 6"
                 subtitle="Tap to select · tap ⓘ for details · long-press for details"
                 title="Bills"
               />
@@ -1014,7 +1140,7 @@ export default function PropertiesAddNewScreen() {
           <View>
             <View style={styles.sectionHeaderRow}>
               <SectionHeader
-                eyebrow="Step 3 of 5"
+                eyebrow="Step 3 of 6"
                 subtitle="Tap to select · tap ⓘ for details"
                 title="Tenants"
               />
@@ -1131,11 +1257,31 @@ export default function PropertiesAddNewScreen() {
           </View>
         )}
 
-        {/* ── STEP 3 ── Photos ─────────────────────────────────────────── */}
+        {/* ── STEP 3 ── Contracts ──────────────────────────────────────── */}
         {step === 3 && (
           <View>
             <SectionHeader
-              eyebrow="Step 4 of 5"
+              eyebrow="Step 4 of 6"
+              subtitle="Set each selected tenant's lease and rent, or skip it"
+              title="Contracts"
+            />
+
+            <PropertyContractsStep
+              noContractNeeded={noContractNeeded}
+              onChange={updateContract}
+              onFieldFocus={revealFocusedInput}
+              onToggleNoContract={setNoContractNeeded}
+              tenants={selectedTenants}
+              valuesFor={contractFor}
+            />
+          </View>
+        )}
+
+        {/* ── STEP 4 ── Photos ─────────────────────────────────────────── */}
+        {step === 4 && (
+          <View>
+            <SectionHeader
+              eyebrow="Step 5 of 6"
               subtitle="The first photo is used as the cover image"
               title="Photos"
             />
@@ -1181,11 +1327,11 @@ export default function PropertiesAddNewScreen() {
           </View>
         )}
 
-        {/* ── STEP 4 ── Summary ────────────────────────────────────────── */}
-        {step === 4 && (
+        {/* ── STEP 5 ── Summary ────────────────────────────────────────── */}
+        {step === 5 && (
           <View>
             <SectionHeader
-              eyebrow="Step 5 of 5"
+              eyebrow="Step 6 of 6"
               subtitle="Review the details before saving"
               title="Summary"
             />
@@ -1267,6 +1413,40 @@ export default function PropertiesAddNewScreen() {
 
               <View style={styles.summaryDivider} />
 
+              <SummarySection
+                title={`Contracts (${
+                  noContractNeeded
+                    ? "skipped"
+                    : `${selectedTenants.length} set`
+                })`}
+              >
+                {selectedTenants.length === 0 ? (
+                  <Text style={styles.summaryNone}>No tenants selected</Text>
+                ) : noContractNeeded ? (
+                  <Text style={styles.summaryNone}>
+                    No contract needed for the selected tenants
+                  </Text>
+                ) : (
+                  selectedTenants.map((tenant) => {
+                    const contract = contractFor(tenant.id);
+                    const rent = parseAmount(contract.monthlyRent);
+                    return (
+                      <SummaryRow
+                        key={tenant.id}
+                        label={getTenantName(tenant)}
+                        value={
+                          rent > 0
+                            ? `${contract.leaseType} · ${formatCurrency(rent)}`
+                            : contract.leaseType
+                        }
+                      />
+                    );
+                  })
+                )}
+              </SummarySection>
+
+              <View style={styles.summaryDivider} />
+
               <SummarySection title={`Photos (${form.photos.length})`}>
                 {form.photos.length === 0 ? (
                   <Text style={styles.summaryNone}>No photos added</Text>
@@ -1313,6 +1493,7 @@ export default function PropertiesAddNewScreen() {
 
         <View style={{ height: 24 }} />
       </ScrollView>
+        </View>
 
       {/* ── Bottom navigation buttons ────────────────────────────────────── */}
       <View style={styles.nav}>
@@ -1325,7 +1506,7 @@ export default function PropertiesAddNewScreen() {
           <Text style={styles.navBackText}>Back</Text>
         </Pressable>
 
-        {step < 4 ? (
+        {step < 5 ? (
           <Pressable onPress={goNext} style={[styles.navBtn, styles.navNext]}>
             <Text style={styles.navNextText}>Next</Text>
             <Ionicons color="#fff" name="arrow-forward" size={18} />
@@ -1432,6 +1613,24 @@ const styles = StyleSheet.create({
   progressDotTextActive: { color: "#fff" },
   progressLabel:       { color: "#8b9bb0", fontSize: 9, fontWeight: "600", textAlign: "center" },
   progressLabelActive: { color: "#5041df", fontWeight: "800" },
+
+  // Editable step tabs
+  stepTabsWrap: {
+    backgroundColor: "#fff",
+    borderBottomColor: "#e4eaf2",
+    borderBottomWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  stepTabs: { gap: 6 },
+  stepTab: {
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  stepTabActive: { backgroundColor: "#5041df" },
+  stepTabText: { color: "#526986", fontSize: 12, fontWeight: "700" },
+  stepTabTextActive: { color: "#fff", fontWeight: "800" },
 
   // Section header
   sectionHead: { marginBottom: 20 },

@@ -4,14 +4,15 @@ import {
   RECURRING_RULES,
   UTILITY_TYPES,
 } from "../../../constants/bills";
+import type { ReminderOffset } from "../../../constants/reminders";
 
 export type BillingType = (typeof BILLING_TYPES)[number];
 export type UtilityType = (typeof UTILITY_TYPES)[number];
 export type DueDateType = (typeof DUE_DATE_TYPES)[number];
 export type RecurringRule = (typeof RECURRING_RULES)[number];
 
-/** Days before the due date a bill can remind: 2, 1, or on the day itself. */
-export type BillReminderOffset = 0 | 1 | 2;
+/** Days before the due date a bill can remind (7, 3, 2, 1, or 0). */
+export type BillReminderOffset = ReminderOffset;
 
 export type BillReminderSlot = {
   offset: BillReminderOffset;

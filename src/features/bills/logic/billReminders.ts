@@ -1,3 +1,7 @@
+import {
+  isReminderOffset,
+  REMINDER_OFFSET_OPTIONS,
+} from "../../../constants/reminders";
 import { resolveBillDueDate } from "../../dashboard/logic/dashboardData";
 import { getCurrentPeriod } from "../../../utils/period";
 import type {
@@ -8,14 +12,7 @@ import type {
 } from "../types";
 
 /** Offsets offered in the bill form, longest lead first. */
-export const BILL_REMINDER_OPTIONS: readonly {
-  offset: BillReminderOffset;
-  label: string;
-}[] = [
-  { offset: 2, label: "2 days before" },
-  { offset: 1, label: "1 day before" },
-  { offset: 0, label: "On the due date" },
-];
+export const BILL_REMINDER_OPTIONS = REMINDER_OFFSET_OPTIONS;
 
 export const DEFAULT_REMINDER_TIME = "09:00";
 
@@ -80,7 +77,7 @@ export function parseBillReminder(
     for (const slot of slots) {
       if (!slot || typeof slot !== "object") continue;
       const { offset, time } = slot as { offset?: unknown; time?: unknown };
-      if (offset !== 0 && offset !== 1 && offset !== 2) continue;
+      if (!isReminderOffset(offset)) continue;
       if (typeof time !== "string" || !isValidReminderTime(time)) continue;
       valid.push({ offset, time: time.trim() });
     }

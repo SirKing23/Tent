@@ -6,6 +6,7 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   type ScrollViewInstance,
+  TextInput,
   type ViewInstance,
   useWindowDimensions,
   type ViewStyle,
@@ -29,16 +30,16 @@ const WINDOW_RESIZE_SLACK = 8;
 /**
  * How far the sheet has to move up for the keyboard.
  *
- * The result puts the sheet's bottom edge exactly on the keyboard, so the
- * sheet's own bottom padding stays what separates its last row from the
- * keyboard - adding clearance here too would leave the actions floating.
+ * The sheet's bottom edge is placed exactly on the keyboard's top edge. That
+ * edge is read from the keyboard event (`keyboardTop`), never from a height
+ * plus an assumed inset: Android reports the keyboard without its own toolbar
+ * row, so adding the navigation-bar inset lifted the sheet past the keyboard
+ * and left a visible strip of the screen underneath.
  *
  * An `ADJUST_RESIZE` window (React Native's Android modals) already ends at the
- * keyboard, so the sheet only needs lifting when the window is still full
- * height - which is what edge-to-edge Android and iOS report. Android measures
- * the keyboard without the navigation bar, so the bottom safe-area inset is
- * added back: otherwise the keyboard's own toolbar row covers the sheet's
- * action row.
+ * keyboard, so the sheet only needs lifting while the window is still full
+ * height - which is what edge-to-edge Android and iOS report. The height is
+ * only used as a fallback before the root has been measured.
  */
 export function getKeyboardLift({
   keyboardHeight,
@@ -59,21 +60,21 @@ export function getKeyboardLift({
   const keyboardDepth = keyboardHeight + bottomInset;
   if (rootHeight <= 0) return keyboardDepth;
 
-  // Two independent readings of how much of the keyboard the window covers:
-  // the keyboard's own top edge, and how little the window shrank for it. The
-  // larger one wins, so a wrong `keyboardTop` can only over-lift the sheet,
-  // never leave its action row under the keyboard. The second reading only
-  // applies while the keyboard still starts inside the window, since a window
-  // that resized for the keyboard shrinks these dimensions along with it.
-  const overlapsTopEdge = rootHeight > keyboardTop + WINDOW_RESIZE_SLACK;
+  // The measured top edge is authoritative: it already includes the keyboard's
+  // own toolbar row, so the sheet lands exactly on the keyboard.
+  if (rootHeight > keyboardTop + WINDOW_RESIZE_SLACK) {
+    return Math.round(rootHeight - keyboardTop);
+  }
+
+  // The keyboard starts outside the root, so the window resized for it. Only a
+  // window that still reports its full height needs the height-based estimate.
   const keyboardStartsInsideWindow =
     windowHeight > 0 && windowHeight > keyboardTop + WINDOW_RESIZE_SLACK;
-  const covered = keyboardStartsInsideWindow
-    ? rootHeight - (windowHeight - keyboardDepth)
-    : 0;
-  const coveredHeight = Math.max(overlapsTopEdge ? keyboardDepth : 0, covered);
-  if (coveredHeight <= WINDOW_RESIZE_SLACK) return 0;
-  return Math.round(coveredHeight);
+  if (!keyboardStartsInsideWindow) return 0;
+
+  const covered = rootHeight - (windowHeight - keyboardDepth);
+  if (covered <= WINDOW_RESIZE_SLACK) return 0;
+  return Math.round(covered);
 }
 
 /**
@@ -203,12 +204,32 @@ export function useKeyboardAwareSheet({
     [scrollToField],
   );
 
+  /**
+   * Reveals whichever input currently has focus, so a form does not need to
+   * thread a ref through every field it renders.
+   */
+  const revealFocusedInput = useCallback(() => {
+    reveal(TextInput.State.currentlyFocusedInput() ?? null);
+  }, [reveal]);
+
+  // With the keyboard open the sheet fills the space above it, so the form gets
+  // as tall as it can instead of floating with a gap under it. A small reserve
+  // keeps the rounded top edge clear of the status bar.
+  const availableWithKeyboard = Math.max(
+    MIN_SHEET_HEIGHT,
+    rootHeight - lift - 16,
+  );
+
   const sheetStyle: ViewStyle = {
     marginBottom: lift,
     maxHeight:
       rootHeight > 0
-        ? Math.max(MIN_SHEET_HEIGHT, rootHeight * SHEET_MAX_RATIO - lift)
-        : `${SHEET_MAX_RATIO * 100}%`,
+        ? keyboardVisible
+          ? availableWithKeyboard
+          : Math.max(MIN_SHEET_HEIGHT, rootHeight * SHEET_MAX_RATIO)
+        : keyboardVisible
+          ? "100%"
+          : `${SHEET_MAX_RATIO * 100}%`,
   };
 
   useEffect(() => {
@@ -226,6 +247,13 @@ export function useKeyboardAwareSheet({
       const { height, screenY } = event.endCoordinates;
       keyboardRef.current = { height, screenY };
       setKeyboardVisible(height > 0);
+
+      // Sheets that never call `reveal` still follow the input that opened the
+      // keyboard.
+      if (!focusedFieldRef.current) {
+        focusedFieldRef.current =
+          TextInput.State.currentlyFocusedInput() ?? null;
+      }
 
       // Wait for the window resize (if any) to land before deciding whether the
       // sheet has to move, then scroll once that lift has been laid out.
@@ -260,6 +288,7 @@ export function useKeyboardAwareSheet({
     viewportRef,
     onScroll,
     reveal,
+    revealFocusedInput,
     sheetStyle,
     onRootLayout,
     keyboardVisible,

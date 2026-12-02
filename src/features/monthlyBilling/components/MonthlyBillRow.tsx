@@ -7,6 +7,7 @@ import {
   getUtilityIconStyle,
 } from "../../bills/components/utilityIcons";
 import { isSubMeterEligible } from "../../bills/logic/billingRules";
+import { isRentBillId } from "../logic/monthlyBilling";
 import type { BuildingBillLine } from "../types";
 import { PaymentStatus } from "./PaymentStatus";
 
@@ -70,7 +71,11 @@ export function MonthlyBillRow({
             : ""}
           {rateText}
         </Text>
-        {line.missing ? (
+        {isRentBillId(line.bill.id) ? (
+          <Text className="mt-0.5 text-[11px] font-semibold text-[#047857]">
+            Rent income from tenants
+          </Text>
+        ) : line.missing ? (
           <Text className="mt-0.5 text-[11px] font-semibold text-[#B45309]">
             {isSubMeterEligible(line.bill.billingType)
               ? "Enter total reading and invoice"

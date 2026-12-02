@@ -85,15 +85,14 @@ const upsertCashbook = async (db: SQLiteDatabase, item: LegacyRecord) => {
   await db.runAsync(
     `INSERT INTO cashbooks (
       id, title, description, initial_cash_in, initial_cash_out, date,
-      auto_create_monthly, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET
       title = excluded.title,
       description = excluded.description,
       initial_cash_in = excluded.initial_cash_in,
       initial_cash_out = excluded.initial_cash_out,
       date = excluded.date,
-      auto_create_monthly = excluded.auto_create_monthly,
       created_at = excluded.created_at`,
     id,
     asString(item.title),
@@ -101,7 +100,6 @@ const upsertCashbook = async (db: SQLiteDatabase, item: LegacyRecord) => {
     asNumber(item.initialCashIn),
     asNumber(item.initialCashOut),
     asNullableString(item.date),
-    item.autoCreateMonthly ? 1 : 0,
     asNullableString(item.createdAt),
   );
   return true;

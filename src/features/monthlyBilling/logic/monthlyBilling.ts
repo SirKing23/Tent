@@ -1,6 +1,8 @@
 import { isSubMeterEligible } from "../../bills/logic/billingRules";
 import type { BillingItem } from "../../bills/types";
 import type { Property } from "../../properties/types";
+import { getPaymentDatesInRange } from "../../tenancy/logic/paymentSchedule";
+import type { Contract, Tenancy } from "../../tenancy/types";
 import type { Tenant } from "../../tenants/types";
 
 import type {
@@ -24,6 +26,131 @@ const sum = (values: readonly (number | undefined)[]): number =>
 
 const entryKey = (propertyId: string, billingItemId: string): string =>
   `${propertyId}::${billingItemId}`;
+
+const RENT_BILL_ID_PREFIX = "property-rent:";
+
+/**
+ * Synthetic bill id for a property's saved rent. Entries and payments for rent
+ * are stored against this id, so the amount can still be adjusted per month.
+ */
+export const getRentBillId = (propertyId: string): string =>
+  `${RENT_BILL_ID_PREFIX}${propertyId}`;
+
+export const isRentBillId = (billingItemId: string): boolean =>
+  billingItemId.startsWith(RENT_BILL_ID_PREFIX);
+
+const buildRentBill = (
+  property: Property,
+  amount: number | undefined,
+): BillingItem => ({
+  id: getRentBillId(property.id),
+  name: "Rent",
+  utilityType: "Rent",
+  billingType: "Fixed amount per month",
+  displayUnit: "",
+  defaultAmount: amount,
+  dueDateType: "No Due date",
+  createdAt: property.createdAt,
+});
+
+/** How many months of rent one payment covers. */
+const monthsPerPayment = (frequency: Contract["paymentFrequency"]): number => {
+  if (frequency === "Weekly") return 12 / 52;
+  if (frequency === "Quarterly") return 3;
+  if (frequency === "Semi-annual") return 6;
+  if (frequency === "Annual") return 12;
+  return 1;
+};
+
+/**
+ * Rent for one month of one property.
+ *
+ * The contract's payment schedule decides whether a payment falls in the month:
+ * a quarterly contract bills in its due months only, and the amount covers the
+ * months between payments. A per-month recorded amount always wins, and a
+ * scheduled payment without a rent amount still shows so it can be filled in.
+ */
+const resolveRentForPeriod = ({
+  property,
+  entry,
+  tenancies,
+  contracts,
+  period,
+}: {
+  property: Property;
+  entry: MonthlyBillEntry | undefined;
+  tenancies: readonly Tenancy[];
+  contracts: readonly Contract[];
+  period: string;
+}): { due: boolean; amount?: number } => {
+  const bounds = getPeriodBounds(period);
+  const propertyTenancies = tenancies.filter(
+    (tenancy) => tenancy.propertyId === property.id,
+  );
+
+  const coveredTenancies = bounds
+    ? propertyTenancies.filter((tenancy) => {
+        const start = tenancy.moveInDate;
+        const end = tenancy.moveOutDate ?? "9999-12-31";
+        return start <= bounds.end && end >= bounds.start;
+      })
+    : propertyTenancies;
+
+  if (entry?.amount !== undefined) return { due: true, amount: entry.amount };
+
+  if (bounds) {
+    const tenancyIds = new Set(coveredTenancies.map((tenancy) => tenancy.id));
+    const propertyContracts = contracts.filter((contract) =>
+      tenancyIds.has(contract.tenancyId),
+    );
+    const scheduled = propertyContracts.filter(
+      (contract) =>
+        contract.status !== "Terminated" &&
+        contract.status !== "Renewed" &&
+        getPaymentDatesInRange(contract, {
+          from: bounds.start,
+          to: bounds.end,
+        }).length > 0,
+    );
+
+    if (scheduled.length > 0) {
+      const total = scheduled.reduce(
+        (sum, contract) =>
+          sum +
+          contract.monthlyRent * monthsPerPayment(contract.paymentFrequency),
+        0,
+      );
+      return { due: true, amount: total > 0 ? round2(total) : undefined };
+    }
+
+    // A property with contracts follows their schedule: no payment this month
+    // means no rent line, even if an older saved rent is still on the record.
+    if (propertyContracts.length > 0) return { due: false };
+  }
+
+  // Properties without contract data keep the saved-rent behaviour, and rent
+  // is only billed for months an occupant is linked.
+  const saved = property.monthlyRent;
+  if (saved === null || saved <= 0) return { due: false };
+  if (propertyTenancies.length === 0) return { due: true, amount: saved };
+  if (!bounds) return { due: true, amount: saved };
+  return coveredTenancies.length > 0
+    ? { due: true, amount: saved }
+    : { due: false };
+};
+
+const getPeriodBounds = (
+  period: string,
+): { start: string; end: string } | null => {
+  const [year, month] = period.split("-").map(Number);
+  if (!Number.isInteger(year) || !Number.isInteger(month)) return null;
+  const lastDay = new Date(year, month, 0).getDate();
+  return {
+    start: `${period}-01`,
+    end: `${period}-${String(lastDay).padStart(2, "0")}`,
+  };
+};
+
 
 /** Splits an amount into cent-exact equal shares. */
 export const distributeEqualShares = (
@@ -146,12 +273,18 @@ const buildUnitBilling = ({
   tenantsById,
   entriesByKey,
   coveredLines,
+  tenancies,
+  contracts,
+  period,
 }: {
   unit: Property;
   billsById: ReadonlyMap<string, BillingItem>;
   tenantsById: ReadonlyMap<string, Tenant>;
   entriesByKey: ReadonlyMap<string, MonthlyBillEntry>;
   coveredLines: ReadonlyMap<string, UnitBillLine>;
+  tenancies: readonly Tenancy[];
+  contracts: readonly Contract[];
+  period: string;
 }): UnitMonthlyBilling => {
   const lines: UnitBillLine[] = [];
 
@@ -184,6 +317,29 @@ const buildUnitBilling = ({
       photoUri: entry?.photoUri,
       ...payment,
       status: amount !== undefined ? "recorded" : "missing",
+    });
+  }
+
+  const rentBillId = getRentBillId(unit.id);
+  const rentEntry = entriesByKey.get(entryKey(unit.id, rentBillId));
+  const rent = resolveRentForPeriod({
+    property: unit,
+    entry: rentEntry,
+    tenancies,
+    contracts,
+    period,
+  });
+  if (rent.due) {
+    lines.push({
+      bill: buildRentBill(unit, rent.amount),
+      source: "independent",
+      amount: rent.amount,
+      photoUri: rentEntry?.photoUri,
+      paidAt: rentEntry?.paidAt,
+      paymentMode: rentEntry?.paymentMode,
+      paymentDescription: rentEntry?.paymentDescription,
+      paymentProofUri: rentEntry?.paymentProofUri,
+      status: rent.amount !== undefined ? "recorded" : "missing",
     });
   }
 
@@ -300,12 +456,18 @@ const buildBuildingBilling = ({
   billsById,
   tenantsById,
   entriesByKey,
+  tenancies,
+  contracts,
+  period,
 }: {
   building: Property;
   units: readonly Property[];
   billsById: ReadonlyMap<string, BillingItem>;
   tenantsById: ReadonlyMap<string, Tenant>;
   entriesByKey: ReadonlyMap<string, MonthlyBillEntry>;
+  tenancies: readonly Tenancy[];
+  contracts: readonly Contract[];
+  period: string;
 }): BuildingMonthlyBilling => {
   const lines: BuildingBillLine[] = [];
   const coveredByUnit = new Map<string, Map<string, UnitBillLine>>();
@@ -408,6 +570,27 @@ const buildBuildingBilling = ({
     });
   }
 
+  const rentBillId = getRentBillId(building.id);
+  const rentEntry = entriesByKey.get(entryKey(building.id, rentBillId));
+  const rent = resolveRentForPeriod({
+    property: building,
+    entry: rentEntry,
+    tenancies,
+    contracts,
+    period,
+  });
+  if (rent.due) {
+    lines.push({
+      bill: buildRentBill(building, rent.amount),
+      entry: rentEntry,
+      invoiceAmount: rent.amount,
+      charges: [],
+      coveredAmount: 0,
+      ownerAmount: rent.amount,
+      missing: rent.amount === undefined,
+    });
+  }
+
   const unitBillings = units.map((unit) =>
     buildUnitBilling({
       unit,
@@ -415,6 +598,9 @@ const buildBuildingBilling = ({
       tenantsById,
       entriesByKey,
       coveredLines: coveredByUnit.get(unit.id) ?? new Map(),
+      tenancies,
+      contracts,
+      period,
     }),
   );
 
@@ -521,12 +707,16 @@ export const buildMonthlyBillingReport = ({
   bills,
   tenants,
   entries,
+  tenancies = [],
+  contracts = [],
 }: {
   period: string;
   properties: readonly Property[];
   bills: readonly BillingItem[];
   tenants: readonly Tenant[];
   entries: readonly MonthlyBillEntry[];
+  tenancies?: readonly Tenancy[];
+  contracts?: readonly Contract[];
 }): MonthlyBillingReport => {
   const billsById = new Map(bills.map((bill) => [bill.id, bill]));
   const tenantsById = new Map(tenants.map((tenant) => [tenant.id, tenant]));
@@ -554,6 +744,9 @@ export const buildMonthlyBillingReport = ({
       billsById,
       tenantsById,
       entriesByKey,
+      tenancies,
+      contracts,
+      period,
     }),
   );
 
@@ -569,6 +762,9 @@ export const buildMonthlyBillingReport = ({
         tenantsById,
         entriesByKey,
         coveredLines: new Map(),
+        tenancies,
+        contracts,
+        period,
       }),
     );
 

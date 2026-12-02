@@ -6,9 +6,199 @@ import { importLegacyAsyncStorageData } from "./legacyStorageMigration";
 export const DATABASE_NAME = "myapptemplate.db";
 
 /** Bump this when a new migration step is appended to `runMigrations`. */
-const DATABASE_VERSION = 17;
+const DATABASE_VERSION = 24;
 
 let databasePromise: Promise<SQLite.SQLiteDatabase> | null = null;
+
+/** Occupancy tables; also re-verified on every open so upgrades self-heal. */
+const OCCUPANCY_SCHEMA_SQL = `
+  CREATE TABLE IF NOT EXISTS tenancies (
+    id TEXT PRIMARY KEY NOT NULL,
+    property_id TEXT NOT NULL,
+    tenant_id TEXT NOT NULL,
+    move_in_date TEXT NOT NULL,
+    move_out_date TEXT,
+    status TEXT NOT NULL DEFAULT 'Active',
+    move_out_reason TEXT NOT NULL DEFAULT '',
+    notes TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL DEFAULT ''
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_tenancies_property
+    ON tenancies (property_id, move_in_date DESC);
+
+  CREATE INDEX IF NOT EXISTS idx_tenancies_tenant
+    ON tenancies (tenant_id, move_in_date DESC);
+
+  CREATE TABLE IF NOT EXISTS contracts (
+    id TEXT PRIMARY KEY NOT NULL,
+    tenancy_id TEXT NOT NULL,
+    contract_number TEXT NOT NULL DEFAULT '',
+    start_date TEXT NOT NULL,
+    end_date TEXT,
+    monthly_rent REAL NOT NULL DEFAULT 0,
+    security_deposit REAL NOT NULL DEFAULT 0,
+    advance_payment REAL NOT NULL DEFAULT 0,
+    payment_frequency TEXT NOT NULL DEFAULT 'Monthly',
+    payment_due_day INTEGER,
+    payment_weekday INTEGER,
+    payment_due_dates TEXT NOT NULL DEFAULT '[]',
+    reminder TEXT,
+    lease_type TEXT NOT NULL DEFAULT 'Indefinite',
+    terms TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'Active',
+    termination_date TEXT,
+    termination_reason TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL DEFAULT ''
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_contracts_tenancy
+    ON contracts (tenancy_id, start_date DESC);
+`;
+
+type RequiredColumn = [name: string, definition: string];
+
+const TENANCY_COLUMNS: RequiredColumn[] = [
+  ["property_id", "TEXT NOT NULL DEFAULT ''"],
+  ["tenant_id", "TEXT NOT NULL DEFAULT ''"],
+  ["move_in_date", "TEXT NOT NULL DEFAULT ''"],
+  ["move_out_date", "TEXT"],
+  ["status", "TEXT NOT NULL DEFAULT 'Active'"],
+  ["move_out_reason", "TEXT NOT NULL DEFAULT ''"],
+  ["notes", "TEXT NOT NULL DEFAULT ''"],
+  ["created_at", "TEXT NOT NULL DEFAULT ''"],
+  ["updated_at", "TEXT NOT NULL DEFAULT ''"],
+];
+
+const CONTRACT_COLUMNS: RequiredColumn[] = [
+  ["tenancy_id", "TEXT NOT NULL DEFAULT ''"],
+  ["contract_number", "TEXT NOT NULL DEFAULT ''"],
+  ["start_date", "TEXT NOT NULL DEFAULT ''"],
+  ["end_date", "TEXT"],
+  ["monthly_rent", "REAL NOT NULL DEFAULT 0"],
+  ["security_deposit", "REAL NOT NULL DEFAULT 0"],
+  ["advance_payment", "REAL NOT NULL DEFAULT 0"],
+  ["payment_frequency", "TEXT NOT NULL DEFAULT 'Monthly'"],
+  ["payment_due_day", "INTEGER"],
+  ["payment_weekday", "INTEGER"],
+  ["payment_due_dates", "TEXT NOT NULL DEFAULT '[]'"],
+  ["reminder", "TEXT"],
+  ["lease_type", "TEXT NOT NULL DEFAULT 'Indefinite'"],
+  ["terms", "TEXT NOT NULL DEFAULT ''"],
+  ["status", "TEXT NOT NULL DEFAULT 'Active'"],
+  ["termination_date", "TEXT"],
+  ["termination_reason", "TEXT NOT NULL DEFAULT ''"],
+  ["created_at", "TEXT NOT NULL DEFAULT ''"],
+  ["updated_at", "TEXT NOT NULL DEFAULT ''"],
+];
+
+/** Adds any column a table is missing; table names come from constants only. */
+const ensureColumns = async (
+  db: SQLite.SQLiteDatabase,
+  table: string,
+  required: RequiredColumn[],
+) => {
+  const tableRow = await db.getFirstAsync<{ name: string }>(
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
+    table,
+  );
+  if (!tableRow) return;
+
+  const columns = await db.getAllAsync<{ name: string }>(
+    `PRAGMA table_info(${table})`,
+  );
+  const existing = new Set(columns.map((column) => column.name));
+
+  for (const [name, definition] of required) {
+    if (existing.has(name)) continue;
+    await db.execAsync(`ALTER TABLE ${table} ADD COLUMN ${name} ${definition}`);
+    existing.add(name);
+  }
+};
+
+const OCCUPANCY_INDEXES: Record<string, string[]> = {
+  tenancies: ["idx_tenancies_property", "idx_tenancies_tenant"],
+  contracts: ["idx_contracts_tenancy"],
+};
+
+const TENANCY_KNOWN_COLUMNS = [
+  "id",
+  ...TENANCY_COLUMNS.map(([name]) => name),
+];
+
+const CONTRACT_KNOWN_COLUMNS = [
+  "id",
+  ...CONTRACT_COLUMNS.map(([name]) => name),
+];
+
+type TableColumn = {
+  name: string;
+  notnull: number;
+  dflt_value: string | null;
+};
+
+/**
+ * Earlier builds may have created these tables with their own required
+ * columns, which `CREATE TABLE IF NOT EXISTS` cannot correct. When an unknown
+ * NOT NULL column without a default is found, the table is rebuilt with the
+ * canonical schema and its rows are copied across.
+ */
+const normalizeTable = async (
+  db: SQLite.SQLiteDatabase,
+  table: "tenancies" | "contracts",
+  known: string[],
+) => {
+  const tableRow = await db.getFirstAsync<{ name: string }>(
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
+    table,
+  );
+  if (!tableRow) return;
+
+  const columns = await db.getAllAsync<TableColumn>(
+    `PRAGMA table_info(${table})`,
+  );
+  const hasUnknownRequired = columns.some(
+    (column) =>
+      column.notnull === 1 &&
+      column.dflt_value === null &&
+      !known.includes(column.name),
+  );
+  if (!hasUnknownRequired) return;
+
+  const backup = `${table}_legacy_schema`;
+  const columnList = known.join(", ");
+
+  await db.withTransactionAsync(async () => {
+    for (const index of OCCUPANCY_INDEXES[table] ?? []) {
+      await db.execAsync(`DROP INDEX IF EXISTS ${index}`);
+    }
+    await db.execAsync(`DROP TABLE IF EXISTS ${backup}`);
+    await db.execAsync(`ALTER TABLE ${table} RENAME TO ${backup}`);
+    await db.execAsync(OCCUPANCY_SCHEMA_SQL);
+    await db.execAsync(
+      `INSERT INTO ${table} (${columnList}) SELECT ${columnList} FROM ${backup}`,
+    );
+    await db.execAsync(`DROP TABLE ${backup}`);
+  });
+};
+
+/**
+ * Repairs schema that a partial upgrade may have skipped. Runs on every open
+ * (a few cheap PRAGMAs) so a database whose `user_version` advanced without
+ * its DDL — e.g. an app build reloaded between version bump and migration —
+ * heals instead of failing every query.
+ */
+const ensureSchema = async (db: SQLite.SQLiteDatabase) => {
+  await ensureColumns(db, "properties", [["monthly_rent", "REAL"]]);
+  await ensureColumns(db, "tenancies", TENANCY_COLUMNS);
+  await ensureColumns(db, "contracts", CONTRACT_COLUMNS);
+  await normalizeTable(db, "tenancies", TENANCY_KNOWN_COLUMNS);
+  await normalizeTable(db, "contracts", CONTRACT_KNOWN_COLUMNS);
+
+  await db.execAsync(OCCUPANCY_SCHEMA_SQL);
+};
 
 /**
  * Applies schema updates one version at a time using `PRAGMA user_version`.
@@ -19,6 +209,10 @@ const runMigrations = async (db: SQLite.SQLiteDatabase) => {
     "PRAGMA user_version",
   );
   const currentVersion = versionRow?.user_version ?? 0;
+
+  // Runs before the version gate: repairs a database that claims to be current
+  // but is missing columns or tables.
+  await ensureSchema(db);
 
   if (currentVersion >= DATABASE_VERSION) return;
 
@@ -50,7 +244,6 @@ const runMigrations = async (db: SQLite.SQLiteDatabase) => {
         initial_cash_in REAL NOT NULL DEFAULT 0,
         initial_cash_out REAL NOT NULL DEFAULT 0,
         date TEXT,
-        auto_create_monthly INTEGER NOT NULL DEFAULT 0,
         created_at TEXT
       );
 
@@ -369,6 +562,129 @@ const runMigrations = async (db: SQLite.SQLiteDatabase) => {
     if (!entryColumns.some((column) => column.name === "reading_date")) {
       await db.execAsync(
         "ALTER TABLE monthly_bill_entries ADD COLUMN reading_date TEXT",
+      );
+    }
+  }
+
+  // Rent saved on a property, billed automatically every month.
+  if (currentVersion < 18) {
+    const propertyColumns = await db.getAllAsync<{ name: string }>(
+      "PRAGMA table_info(properties)",
+    );
+    if (!propertyColumns.some((column) => column.name === "monthly_rent")) {
+      await db.execAsync("ALTER TABLE properties ADD COLUMN monthly_rent REAL");
+    }
+  }
+
+  // Occupancy history: every tenant assignment keeps its own tenancy and
+  // contract rows so moves and renewals never overwrite the past. Re-runs up
+  // to v22 so a database stuck on an earlier, incomplete schema still
+  // backfills (the inserts skip tenants that already have a tenancy).
+  if (currentVersion < 22) {
+    await db.execAsync(OCCUPANCY_SCHEMA_SQL);
+
+    // Existing tenants linked from the property form become active tenancies
+    // with an open-ended contract, so no current occupant is lost.
+    const rows = await db.getAllAsync<{
+      id: string;
+      tenant_ids: string;
+      created_at: string;
+      monthly_rent: number | null;
+    }>("SELECT id, tenant_ids, created_at, monthly_rent FROM properties");
+
+    for (const row of rows) {
+      let tenantIds: string[] = [];
+      try {
+        const parsed: unknown = JSON.parse(row.tenant_ids || "[]");
+        if (Array.isArray(parsed)) {
+          tenantIds = parsed.filter(
+            (value): value is string => typeof value === "string",
+          );
+        }
+      } catch {
+        tenantIds = [];
+      }
+
+      for (const tenantId of tenantIds) {
+        // Never add a second record for a tenant that already has a tenancy
+        // (for example one assigned from Property Summary after the upgrade).
+        const existing = await db.getFirstAsync<{ id: string }>(
+          "SELECT id FROM tenancies WHERE property_id = ? AND tenant_id = ? LIMIT 1",
+          row.id,
+          tenantId,
+        );
+        if (existing) continue;
+
+        const tenancyId = `legacy-tenancy:${row.id}:${tenantId}`;
+        const contractId = `legacy-contract:${row.id}:${tenantId}`;
+        const moveInDate =
+          (row.created_at || "").slice(0, 10) ||
+          new Date().toISOString().slice(0, 10);
+
+        const createdAt = row.created_at || new Date().toISOString();
+
+        await db.runAsync(
+          `INSERT OR IGNORE INTO tenancies (
+            id, property_id, tenant_id, move_in_date, move_out_date, status,
+            move_out_reason, notes, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, NULL, 'Active', '', '', ?, ?)`,
+          tenancyId,
+          row.id,
+          tenantId,
+          moveInDate,
+          createdAt,
+          createdAt,
+        );
+
+        // Legacy contracts start on the move-in day, so that day is also the
+        // monthly due date until the user edits the terms.
+        const dueDay = Number(moveInDate.slice(8, 10)) || 1;
+
+        await db.runAsync(
+          `INSERT OR IGNORE INTO contracts (
+            id, tenancy_id, contract_number, start_date, end_date,
+            monthly_rent, security_deposit, advance_payment,
+            payment_frequency, payment_due_day, lease_type, terms, status,
+            termination_date, termination_reason, created_at, updated_at
+          ) VALUES (?, ?, '', ?, NULL, ?, 0, 0, 'Monthly', ?, 'Indefinite', '', 'Active', NULL, '', ?, ?)`,
+          contractId,
+          tenancyId,
+          moveInDate,
+          row.monthly_rent ?? 0,
+          dueDay,
+          createdAt,
+          createdAt,
+        );
+      }
+    }
+
+    await db.execAsync(
+      "UPDATE contracts SET contract_number = 'C-' || printf('%04d', rowid) WHERE contract_number = ''",
+    );
+  }
+
+  // Contracts backfilled before the schedule fields existed have no monthly due
+  // day; adopt the day of their start date so payments resolve predictably.
+  if (currentVersion < 23) {
+    await db.execAsync(`
+      UPDATE contracts
+      SET payment_due_day = CAST(substr(start_date, 9, 2) AS INTEGER)
+      WHERE payment_due_day IS NULL
+        AND payment_frequency = 'Monthly'
+        AND length(start_date) = 10
+    `);
+  }
+
+  // Cash books no longer offer "auto create monthly", so drop the dead column.
+  if (currentVersion < 24) {
+    const cashbookColumns = await db.getAllAsync<{ name: string }>(
+      "PRAGMA table_info(cashbooks)",
+    );
+    if (
+      cashbookColumns.some((column) => column.name === "auto_create_monthly")
+    ) {
+      await db.execAsync(
+        "ALTER TABLE cashbooks DROP COLUMN auto_create_monthly",
       );
     }
   }

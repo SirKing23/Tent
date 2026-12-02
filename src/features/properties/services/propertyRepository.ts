@@ -14,6 +14,7 @@ type PropertyRow = {
   province: string;
   zip_code: string;
   country: string;
+  monthly_rent: number | null;
   photos: string;
   bill_ids: string;
   sub_meter_bill_ids: string;
@@ -52,6 +53,7 @@ const mapPropertyRow = (row: PropertyRow): Property => ({
   province: row.province,
   zipCode: row.zip_code,
   country: row.country,
+  monthlyRent: row.monthly_rent ?? null,
   photos: JSON.parse(row.photos || "[]") as string[],
   billIds: JSON.parse(row.bill_ids || "[]") as string[],
   subMeterBillIds: JSON.parse(row.sub_meter_bill_ids || "[]") as string[],
@@ -116,9 +118,9 @@ export async function savePropertyRecord(property: Property): Promise<void> {
     `INSERT INTO properties (
       id, name, type, parent_building_id,
       street, street2, barangay, city, province, zip_code, country,
-      photos, bill_ids, sub_meter_bill_ids, fixed_bill_shares, tenant_ids,
-      created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      monthly_rent, photos, bill_ids, sub_meter_bill_ids, fixed_bill_shares,
+      tenant_ids, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET
       name = excluded.name,
       type = excluded.type,
@@ -130,6 +132,7 @@ export async function savePropertyRecord(property: Property): Promise<void> {
       province = excluded.province,
       zip_code = excluded.zip_code,
       country = excluded.country,
+      monthly_rent = excluded.monthly_rent,
       photos = excluded.photos,
       bill_ids = excluded.bill_ids,
       sub_meter_bill_ids = excluded.sub_meter_bill_ids,
@@ -147,6 +150,7 @@ export async function savePropertyRecord(property: Property): Promise<void> {
     property.province,
     property.zipCode,
     property.country,
+    property.monthlyRent ?? null,
     JSON.stringify(property.photos),
     JSON.stringify(property.billIds),
     JSON.stringify(property.subMeterBillIds),
