@@ -21,9 +21,10 @@ import { getSheetBottomPadding } from "../../../hooks/useSheetInsets";
 import { formatCurrency, getActiveCurrency } from "../../../utils/currency";
 import { formatDateMDY } from "../../../utils/date";
 import { parseDecimal } from "../../../utils/number";
+import { READING_MODES } from "../../../constants/bills";
 import { isReadingBillingType } from "../../bills/logic/billingRules";
+import type { BillingItem, ReadingMode } from "../../bills/types";
 import { roundConsumption } from "../logic/monthlyBilling";
-import type { BillingItem } from "../../bills/types";
 import type { Property } from "../../properties/types";
 import type { MonthlyBillEntry } from "../types";
 import type { PaymentTabHandle, PaymentValues } from "./PaymentTab";
@@ -108,7 +109,14 @@ export function MonthlyBillEntryModal({
   const [photoUri, setPhotoUri] = useState<string | undefined>(
     target.initialPhotoUri ?? target.entry?.photoUri,
   );
-  const isMeterReading = target.bill.billingType === "Meter reading";
+  // The entry decides the style: a saved previous reading means meter readings,
+  // otherwise the reading field holds the total consumption.
+  const [entryMode, setEntryMode] = useState<ReadingMode>(() => {
+    if (target.entry?.previousReading !== undefined) return "Meter reading";
+    if (target.entry?.reading !== undefined) return "Total consumption";
+    return "Meter reading";
+  });
+  const isMeterReading = entryMode === "Meter reading";
   const showsReadingDate =
     !target.photoOnly &&
     target.mode !== "amount" &&
@@ -198,9 +206,15 @@ export function MonthlyBillEntryModal({
 
     if (target.mode === "reading") {
       if (!validateReading()) return;
+      if (!isMeterReading && amountValue !== null && amountValue < 0) {
+        Alert.alert("Invalid amount", "The amount cannot be negative.");
+        return;
+      }
       onSave({
         reading: readingValue ?? undefined,
         previousReading: isMeterReading ? previousValue : undefined,
+        // Total-consumption entries may price the charge themselves.
+        amount: isMeterReading ? undefined : (amountValue ?? undefined),
         readingDate: showsReadingDate ? readingDate.toISOString() : undefined,
         note,
         photoUri,
@@ -361,6 +375,42 @@ export function MonthlyBillEntryModal({
               <View style={{ display: showPaymentForm ? "none" : "flex" }}>
                 {target.mode !== "amount" ? (
                   <>
+                    {!target.photoOnly && !target.paymentOnly ? (
+                      <View className="mb-3">
+                        <Text className="mb-1.5 text-xs font-bold text-slate-700">
+                          How is consumption entered?
+                        </Text>
+                        <View className="flex-row rounded-xl bg-slate-100 p-1">
+                          {READING_MODES.map((mode) => (
+                            <Pressable
+                              key={mode}
+                              accessibilityRole="button"
+                              accessibilityState={{ selected: entryMode === mode }}
+                              onPress={() => setEntryMode(mode)}
+                              className={`flex-1 items-center rounded-lg py-2 ${
+                                entryMode === mode ? "bg-[#5041df]" : ""
+                              }`}
+                            >
+                              <Text
+                                className={`text-[12px] font-bold ${
+                                  entryMode === mode
+                                    ? "text-white"
+                                    : "text-slate-600"
+                                }`}
+                              >
+                                {mode}
+                              </Text>
+                            </Pressable>
+                          ))}
+                        </View>
+                        <Text className="mt-1 text-[10px] text-slate-500">
+                          {isMeterReading
+                            ? "Enter the previous and current readings."
+                            : "Enter the consumption for this period directly."}
+                        </Text>
+                      </View>
+                    ) : null}
+
                     {isMeterReading ? (
                       <View className="mb-3">
                         <Text className="mb-1.5 text-xs font-bold text-slate-700">
@@ -388,13 +438,13 @@ export function MonthlyBillEntryModal({
                       <Text className="mb-1.5 text-xs font-bold text-slate-700">
                         {isMeterReading
                           ? `Current reading (${target.bill.displayUnit || "units"})`
-                          : target.mode === "invoice"
-                            ? "Total reading / consumption"
-                            : `Sub-meter reading (${target.bill.displayUnit || "units"})`}
+                          : `Total consumption (${target.bill.displayUnit || "units"})`}
                       </Text>
                       <TextInput
                         accessibilityLabel={
-                          isMeterReading ? "Current reading" : "Reading"
+                          isMeterReading
+                            ? "Current reading"
+                            : "Total consumption"
                         }
                         className="h-12 rounded-xl border border-slate-200 bg-white px-3 text-base text-slate-900"
                         keyboardType="decimal-pad"
@@ -410,7 +460,7 @@ export function MonthlyBillEntryModal({
                     {showsReadingDate ? (
                       <View className="mb-3">
                         <Text className="mb-1.5 text-xs font-bold text-slate-700">
-                          Reading date
+                          {isMeterReading ? "Reading date" : "Consumption date"}
                         </Text>
                         <Pressable
                           accessibilityLabel="Select reading date"
@@ -469,7 +519,8 @@ export function MonthlyBillEntryModal({
                   </>
                 ) : null}
 
-                {target.mode !== "reading" && !target.photoOnly ? (
+                {(target.mode !== "reading" || !isMeterReading) &&
+                !target.photoOnly ? (
                   <View className="mb-3">
                     <Text className="mb-1.5 text-xs font-bold text-slate-700">
                       Amount ({getActiveCurrency().symbol})
@@ -485,6 +536,12 @@ export function MonthlyBillEntryModal({
                       ref={amountRef}
                       value={amount}
                     />
+                    {target.mode === "reading" ? (
+                      <Text className="mt-1 text-[10px] text-slate-500">
+                        Optional — leave blank to price it with the building
+                        rate.
+                      </Text>
+                    ) : null}
                   </View>
                 ) : null}
 

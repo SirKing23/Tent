@@ -1,6 +1,10 @@
 import { getDatabase } from "../../../services/database";
+import type { ReadingMode } from "../../../constants/bills";
+import {
+  getReadingMode,
+  normalizeBillingType,
+} from "../../bills/logic/billingRules";
 import type {
-  BillingType,
   DueDateType,
   RecurringRule,
   UtilityType,
@@ -14,7 +18,8 @@ type MonthlyBillItemRow = {
   property_id: string;
   name: string;
   utility_type: UtilityType | null;
-  billing_type: BillingType;
+  billing_type: string;
+  reading_mode: ReadingMode | null;
   display_unit: string;
   default_amount: number | null;
   due_date_type: DueDateType;
@@ -31,7 +36,11 @@ const mapRow = (row: MonthlyBillItemRow): MonthlyOnlyBill => ({
     id: row.id,
     name: row.name,
     utilityType: row.utility_type ?? "Other bills",
-    billingType: row.billing_type,
+    billingType: normalizeBillingType(row.billing_type),
+    readingMode: getReadingMode({
+      billingType: row.billing_type,
+      readingMode: row.reading_mode,
+    }),
     displayUnit: row.display_unit,
     defaultAmount: row.default_amount ?? undefined,
     dueDateType: row.due_date_type,
@@ -81,16 +90,17 @@ export async function saveMonthlyOnlyBill({
   const db = await getDatabase();
   await db.runAsync(
     `INSERT INTO monthly_bill_items (
-      id, period, property_id, name, utility_type, billing_type, display_unit,
-      default_amount, due_date_type, fixed_due_date, recurring_rule,
-      recurring_day, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      id, period, property_id, name, utility_type, billing_type, reading_mode,
+      display_unit, default_amount, due_date_type, fixed_due_date,
+      recurring_rule, recurring_day, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET
       period = excluded.period,
       property_id = excluded.property_id,
       name = excluded.name,
       utility_type = excluded.utility_type,
       billing_type = excluded.billing_type,
+      reading_mode = excluded.reading_mode,
       display_unit = excluded.display_unit,
       default_amount = excluded.default_amount,
       due_date_type = excluded.due_date_type,
@@ -104,6 +114,7 @@ export async function saveMonthlyOnlyBill({
     bill.name,
     bill.utilityType ?? "Other bills",
     bill.billingType,
+    bill.readingMode ?? null,
     bill.displayUnit,
     bill.defaultAmount ?? null,
     bill.dueDateType,

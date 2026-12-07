@@ -2,16 +2,44 @@ import type { ValidationResult } from "../../../types/validation";
 import { createSlugId } from "../../../utils/id";
 import { parseFloatValue, parseIntegerInRange } from "../../../utils/number";
 
+import {
+  LEGACY_METERED_BILLING_TYPES,
+  METERED_BILLING_TYPE,
+} from "../../../constants/bills";
 import type {
   BillingDraft,
   BillingItem,
   BillingType,
+  ReadingMode,
 } from "../types";
 import { buildBillReminder, isValidReminderTime } from "./billReminders";
 
 /** True when a bill records a meter reading or a total consumption value. */
-export const isReadingBillingType = (billingType: BillingType): boolean =>
-  billingType === "Total consumption" || billingType === "Meter reading";
+export const isReadingBillingType = (billingType: BillingType | string): boolean =>
+  billingType === METERED_BILLING_TYPE ||
+  (LEGACY_METERED_BILLING_TYPES as readonly string[]).includes(billingType);
+
+/**
+ * Maps a stored billing type onto the merged metered type; older builds saved
+ * `Meter reading` and `Total consumption` as separate types.
+ */
+export const normalizeBillingType = (billingType: string): BillingType =>
+  isReadingBillingType(billingType)
+    ? METERED_BILLING_TYPE
+    : (billingType as BillingType);
+
+/** Consumption entry style of a metered bill. */
+export const getReadingMode = (bill: {
+  billingType: BillingType | string;
+  readingMode?: ReadingMode | null;
+}): ReadingMode =>
+  bill.readingMode === "Total consumption" ||
+  // Legacy rows stored "Total consumption" as the billing type itself.
+  (bill.billingType as string) === "Total consumption"
+    ? "Total consumption"
+    : bill.readingMode === "Meter reading"
+      ? "Meter reading"
+      : "Meter reading";
 
 /** True when a bill can be metered separately inside a unit. */
 export const isSubMeterEligible = (billingType: BillingType): boolean =>

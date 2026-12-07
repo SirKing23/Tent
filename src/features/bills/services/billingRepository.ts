@@ -1,11 +1,15 @@
 import { buildPlaceholders, getDatabase } from "../../../services/database";
+import type { ReadingMode } from "../../../constants/bills";
+import {
+  getReadingMode,
+  normalizeBillingType,
+} from "../logic/billingRules";
 import {
   parseBillReminder,
   serializeBillReminder,
 } from "../logic/billReminders";
 import type {
   BillingItem,
-  BillingType,
   DueDateType,
   RecurringRule,
   UtilityType,
@@ -15,7 +19,8 @@ type BillingItemRow = {
   id: string;
   name: string;
   utility_type: UtilityType | null;
-  billing_type: BillingType;
+  billing_type: string;
+  reading_mode: ReadingMode | null;
   display_unit: string;
   default_amount: number | null;
   due_date_type: DueDateType;
@@ -30,7 +35,11 @@ const mapBillingItemRow = (row: BillingItemRow): BillingItem => ({
   id: row.id,
   name: row.name,
   utilityType: row.utility_type ?? "Other bills",
-  billingType: row.billing_type,
+  billingType: normalizeBillingType(row.billing_type),
+  readingMode: getReadingMode({
+    billingType: row.billing_type,
+    readingMode: row.reading_mode,
+  }),
   displayUnit: row.display_unit,
   defaultAmount: row.default_amount ?? undefined,
   dueDateType: row.due_date_type,
@@ -58,14 +67,15 @@ export async function saveBillingItem(item: BillingItem): Promise<void> {
   const db = await getDatabase();
   await db.runAsync(
     `INSERT INTO billing_items (
-      id, name, utility_type, billing_type, display_unit, default_amount,
-      due_date_type, fixed_due_date, recurring_rule, recurring_day, reminder,
-      created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      id, name, utility_type, billing_type, reading_mode, display_unit,
+      default_amount, due_date_type, fixed_due_date, recurring_rule,
+      recurring_day, reminder, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET
       name = excluded.name,
       utility_type = excluded.utility_type,
       billing_type = excluded.billing_type,
+      reading_mode = excluded.reading_mode,
       display_unit = excluded.display_unit,
       default_amount = excluded.default_amount,
       due_date_type = excluded.due_date_type,
@@ -78,6 +88,7 @@ export async function saveBillingItem(item: BillingItem): Promise<void> {
     item.name,
     item.utilityType ?? "Other bills",
     item.billingType,
+    item.readingMode ?? null,
     item.displayUnit,
     item.defaultAmount ?? null,
     item.dueDateType,

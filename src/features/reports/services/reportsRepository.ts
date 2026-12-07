@@ -1,4 +1,5 @@
 import { getDatabase } from "../../../services/database";
+import { normalizeBillingType } from "../../bills/logic/billingRules";
 import type { MeterConsumptionRecord } from "../types";
 
 type MeterConsumptionRow = {
@@ -7,7 +8,7 @@ type MeterConsumptionRow = {
   property_name: string | null;
   billing_item_id: string;
   bill_name: string | null;
-  billing_type: "Meter reading" | "Total consumption";
+  billing_type: MeterConsumptionRecord["billingType"];
   utility_type: MeterConsumptionRecord["utilityType"];
   display_unit: string;
   reading: number;
@@ -42,7 +43,11 @@ export async function getMeterConsumptionRecords(): Promise<
        ON billing_item.id = entry.billing_item_id
      WHERE entry.reading IS NOT NULL
        AND COALESCE(monthly_bill.billing_type, billing_item.billing_type)
-         IN ('Meter reading', 'Total consumption')
+         IN (
+           'Meter / Total consumption',
+           'Meter reading',
+           'Total consumption'
+         )
      ORDER BY entry.period, property.name, bill_name`,
   );
 
@@ -52,7 +57,7 @@ export async function getMeterConsumptionRecords(): Promise<
     propertyName: row.property_name || "Deleted property",
     billingItemId: row.billing_item_id,
     billName: row.bill_name || "Deleted bill",
-    billingType: row.billing_type,
+    billingType: normalizeBillingType(row.billing_type),
     utilityType: row.utility_type,
     displayUnit: row.display_unit,
     reading: row.reading,

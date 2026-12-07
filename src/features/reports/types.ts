@@ -11,7 +11,7 @@ export type MeterConsumptionRecord = {
   propertyName: string;
   billingItemId: string;
   billName: string;
-  billingType: Extract<BillingType, "Meter reading" | "Total consumption">;
+  billingType: BillingType;
   utilityType: UtilityType;
   displayUnit: string;
   reading: number;

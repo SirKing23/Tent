@@ -78,7 +78,7 @@ export function MonthlyBillRow({
         ) : line.missing ? (
           <Text className="mt-0.5 text-[11px] font-semibold text-[#B45309]">
             {isSubMeterEligible(line.bill.billingType)
-              ? "Enter total reading and invoice"
+              ? "Enter readings or consumption, plus the invoice"
               : "Enter the invoice amount"}
           </Text>
         ) : (

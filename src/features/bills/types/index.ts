@@ -4,7 +4,10 @@ import {
   RECURRING_RULES,
   UTILITY_TYPES,
 } from "../../../constants/bills";
+import type { ReadingMode } from "../../../constants/bills";
 import type { ReminderOffset } from "../../../constants/reminders";
+
+export type { ReadingMode };
 
 export type BillingType = (typeof BILLING_TYPES)[number];
 export type UtilityType = (typeof UTILITY_TYPES)[number];
@@ -28,6 +31,8 @@ export type BillingItem = {
   name: string;
   utilityType: UtilityType;
   billingType: BillingType;
+  /** Legacy: older builds stored the entry style on the bill itself. */
+  readingMode?: ReadingMode;
   displayUnit: string;
   defaultAmount?: number;
   dueDateType: DueDateType;

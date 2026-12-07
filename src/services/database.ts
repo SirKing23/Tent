@@ -6,7 +6,7 @@ import { importLegacyAsyncStorageData } from "./legacyStorageMigration";
 export const DATABASE_NAME = "myapptemplate.db";
 
 /** Bump this when a new migration step is appended to `runMigrations`. */
-const DATABASE_VERSION = 24;
+const DATABASE_VERSION = 25;
 
 let databasePromise: Promise<SQLite.SQLiteDatabase> | null = null;
 
@@ -192,6 +192,8 @@ const normalizeTable = async (
  */
 const ensureSchema = async (db: SQLite.SQLiteDatabase) => {
   await ensureColumns(db, "properties", [["monthly_rent", "REAL"]]);
+  await ensureColumns(db, "billing_items", [["reading_mode", "TEXT"]]);
+  await ensureColumns(db, "monthly_bill_items", [["reading_mode", "TEXT"]]);
   await ensureColumns(db, "tenancies", TENANCY_COLUMNS);
   await ensureColumns(db, "contracts", CONTRACT_COLUMNS);
   await normalizeTable(db, "tenancies", TENANCY_KNOWN_COLUMNS);
@@ -228,6 +230,7 @@ const runMigrations = async (db: SQLite.SQLiteDatabase) => {
         name TEXT NOT NULL,
         utility_type TEXT NOT NULL DEFAULT 'Other bills',
         billing_type TEXT NOT NULL DEFAULT '',
+        reading_mode TEXT,
         display_unit TEXT NOT NULL DEFAULT '',
         default_amount REAL,
         due_date_type TEXT NOT NULL DEFAULT '',
@@ -399,6 +402,7 @@ const runMigrations = async (db: SQLite.SQLiteDatabase) => {
         name TEXT NOT NULL,
         utility_type TEXT NOT NULL DEFAULT 'Other bills',
         billing_type TEXT NOT NULL DEFAULT '',
+        reading_mode TEXT,
         display_unit TEXT NOT NULL DEFAULT '',
         default_amount REAL,
         due_date_type TEXT NOT NULL DEFAULT '',
@@ -686,6 +690,29 @@ const runMigrations = async (db: SQLite.SQLiteDatabase) => {
       await db.execAsync(
         "ALTER TABLE cashbooks DROP COLUMN auto_create_monthly",
       );
+    }
+  }
+
+  // Meter reading and total consumption became one billing type; the stored
+  // type is normalized and its entry style kept in `reading_mode`.
+  if (currentVersion < 25) {
+    for (const table of ["billing_items", "monthly_bill_items"]) {
+      await db.execAsync(`
+        UPDATE ${table}
+        SET reading_mode = CASE billing_type
+              WHEN 'Meter reading' THEN 'Meter reading'
+              WHEN 'Total consumption' THEN 'Total consumption'
+              ELSE reading_mode
+            END,
+            billing_type = 'Meter / Total consumption'
+        WHERE billing_type IN ('Meter reading', 'Total consumption')
+      `);
+      await db.execAsync(`
+        UPDATE ${table}
+        SET reading_mode = 'Meter reading'
+        WHERE reading_mode IS NULL
+          AND billing_type = 'Meter / Total consumption'
+      `);
     }
   }
 

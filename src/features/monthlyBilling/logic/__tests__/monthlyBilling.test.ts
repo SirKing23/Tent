@@ -17,7 +17,8 @@ const bill = (overrides: Partial<BillingItem> = {}): BillingItem => ({
   id: "electricity",
   name: "Electricity",
   utilityType: "Electricity",
-  billingType: "Meter reading",
+  billingType: "Meter / Total consumption",
+  readingMode: "Meter reading",
   displayUnit: "kWh",
   dueDateType: "Recurring monthly",
   recurringRule: "Day of the month",
@@ -429,13 +430,23 @@ describe("meter reading consumption", () => {
     expect(line.charges[0].status).toBe("missing-rate");
   });
 
-  it("ignores previous readings for Total consumption bills", () => {
-    const total = bill({ billingType: "Total consumption" });
+  it("treats an entry without a previous reading as total consumption", () => {
     const result = buildReport({
-      bills: [total],
+      bills: [bill()],
+      properties: [building],
+      entries: [entry({ reading: 120, amount: 1200 })],
+    });
+
+    expect(result.buildings[0].lines[0].consumption).toBe(120);
+    expect(result.buildings[0].lines[0].rate).toBe(10);
+  });
+
+  it("treats an entry with a previous reading as meter readings", () => {
+    const result = buildReport({
+      bills: [bill()],
       properties: [building],
       entries: [
-        entry({ reading: 120, previousReading: 100, amount: 1200 }),
+        entry({ reading: 220, previousReading: 100, amount: 1200 }),
       ],
     });
 
@@ -793,7 +804,11 @@ describe("bill default amounts", () => {
     ).toBe(3500);
     expect(
       getBillDefaultAmount(
-        bill({ billingType: "Meter reading", defaultAmount: 3500 }),
+        bill({
+          billingType: "Meter / Total consumption",
+          readingMode: "Meter reading",
+          defaultAmount: 3500,
+        }),
       ),
     ).toBeUndefined();
     expect(

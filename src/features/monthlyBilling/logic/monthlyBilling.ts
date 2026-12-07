@@ -1,4 +1,7 @@
-import { isSubMeterEligible } from "../../bills/logic/billingRules";
+import {
+  isReadingBillingType,
+  isSubMeterEligible,
+} from "../../bills/logic/billingRules";
 import type { BillingItem } from "../../bills/types";
 import type { Property } from "../../properties/types";
 import { getPaymentDatesInRange } from "../../tenancy/logic/paymentSchedule";
@@ -208,18 +211,20 @@ export const roundConsumption = (value: number): number =>
   Math.round((value + Number.EPSILON) * 100) / 100;
 
 /**
- * For `Meter reading` bills, `reading` is the current meter value and
- * consumption is `reading − previousReading`. Other types store consumption
- * directly in `reading`.
+ * An entry with a previous reading is a meter reading: `reading` is the current
+ * value and consumption is `reading − previousReading`. Without one, `reading`
+ * already holds the total consumption. The mode is chosen per month, so the
+ * entry itself decides.
  */
 export const getConsumption = (
   bill: Pick<BillingItem, "billingType">,
   entry: Pick<MonthlyBillEntry, "reading" | "previousReading"> | undefined,
 ): number | undefined => {
   if (!entry || entry.reading === undefined) return undefined;
-  if (bill.billingType !== "Meter reading") return entry.reading;
+  if (!isReadingBillingType(bill.billingType)) return entry.reading;
+  if (entry.previousReading === undefined) return entry.reading;
 
-  const previous = entry.previousReading ?? 0;
+  const previous = entry.previousReading;
   return entry.reading >= previous
     ? roundConsumption(entry.reading - previous)
     : undefined;

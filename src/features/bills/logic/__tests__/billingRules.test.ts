@@ -3,7 +3,10 @@ import {
   filterBills,
   getBillingSummary,
   getDueDateSummary,
+  getReadingMode,
+  isReadingBillingType,
   isSubMeterCandidate,
+  normalizeBillingType,
   pruneSubMeterBillIds,
   validateBillingDraft,
 } from "../billingRules";
@@ -28,7 +31,7 @@ const bill = (overrides: Partial<BillingItem> = {}): BillingItem => ({
   id: "bill-1",
   name: "Electricity",
   utilityType: "Electricity",
-  billingType: "Meter reading",
+  billingType: "Meter / Total consumption",
   displayUnit: "kWh",
   dueDateType: "Recurring monthly",
   recurringRule: "Day of the month",
@@ -177,9 +180,49 @@ describe("lists", () => {
   });
 });
 
+describe("merged metered billing type", () => {
+  it("accepts the legacy types as the merged one", () => {
+    expect(normalizeBillingType("Meter reading")).toBe(
+      "Meter / Total consumption",
+    );
+    expect(normalizeBillingType("Total consumption")).toBe(
+      "Meter / Total consumption",
+    );
+    expect(normalizeBillingType("Per Person")).toBe("Per Person");
+    expect(isReadingBillingType("Meter reading")).toBe(true);
+    expect(isReadingBillingType("Meter / Total consumption")).toBe(true);
+    expect(isReadingBillingType("Fixed amount per month")).toBe(false);
+  });
+
+  it("remembers the entry style of legacy bills", () => {
+    expect(getReadingMode({ billingType: "Meter reading" })).toBe(
+      "Meter reading",
+    );
+    expect(getReadingMode({ billingType: "Total consumption" })).toBe(
+      "Total consumption",
+    );
+    expect(
+      getReadingMode({
+        billingType: "Meter / Total consumption",
+        readingMode: "Total consumption",
+      }),
+    ).toBe("Total consumption");
+    expect(
+      getReadingMode({ billingType: "Meter / Total consumption" }),
+    ).toBe("Meter reading");
+  });
+
+  it("does not store an entry style on the bill", () => {
+    const metered = buildBillingItem({
+      draft: draft({ billingType: "Meter / Total consumption" }),
+    });
+    expect(metered.readingMode).toBeUndefined();
+  });
+});
+
 describe("sub-meter rules", () => {
   const bills = [
-    bill({ id: "consumption", billingType: "Total consumption" }),
+    bill({ id: "consumption" }),
     bill({ id: "fixed", billingType: "Fixed amount per month" }),
   ];
 
@@ -187,14 +230,14 @@ describe("sub-meter rules", () => {
     expect(
       isSubMeterCandidate({
         propertyType: "Unit",
-        billingType: "Meter reading",
+        billingType: "Meter / Total consumption",
         isInParentBuilding: true,
       }),
     ).toBe(true);
     expect(
       isSubMeterCandidate({
         propertyType: "Building",
-        billingType: "Meter reading",
+        billingType: "Meter / Total consumption",
         isInParentBuilding: true,
       }),
     ).toBe(false);
