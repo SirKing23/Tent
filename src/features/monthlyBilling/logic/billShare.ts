@@ -23,6 +23,10 @@ export type ShareableBill = {
   consumption?: number;
   /** Price per unit computed from the building's invoice, when applicable. */
   rate?: number;
+  /** Stored photo of the utility bill itself. */
+  photoUri?: string;
+  /** Photo of the unit's own sub-meter, recorded by the tenant/owner. */
+  subMeterPhotoUri?: string;
 };
 
 export type BillShareTarget = {
@@ -54,7 +58,12 @@ const toShareableBill = (
   line: Pick<
     BuildingBillLine,
     "bill" | "reading" | "previousReading" | "consumption"
-  > & { amount?: number; rate?: number },
+  > & {
+    amount?: number;
+    rate?: number;
+    photoUri?: string;
+    subMeterPhotoUri?: string;
+  },
   period: string,
 ): ShareableBill => ({
   id: line.bill.id,
@@ -67,6 +76,8 @@ const toShareableBill = (
   previousReading: line.previousReading,
   consumption: line.consumption,
   rate: line.rate,
+  photoUri: line.photoUri,
+  subMeterPhotoUri: line.subMeterPhotoUri,
 });
 
 export const buildBuildingShareTarget = ({
@@ -89,7 +100,10 @@ export const buildBuildingShareTarget = ({
     period,
     recipients: activeTenantNames(linkedTenants),
     bills: billing.lines.map((line) =>
-      toShareableBill({ ...line, amount: line.invoiceAmount }, period),
+      toShareableBill(
+        { ...line, amount: line.invoiceAmount, photoUri: line.entry?.photoUri },
+        period,
+      ),
     ),
   };
 };
@@ -102,21 +116,38 @@ export const buildUnitShareTarget = ({
   unit,
   period,
   ratesByBillId,
+  photosByBillId,
 }: {
   unit: UnitMonthlyBilling;
   period: string;
   ratesByBillId?: ReadonlyMap<string, number | undefined>;
+  /** The building's bill photo, shown for the utilities it covers. */
+  photosByBillId?: ReadonlyMap<string, string | undefined>;
 }): BillShareTarget => ({
   kind: "unit",
   property: unit.property,
   period,
   recipients: activeTenantNames(unit.tenants),
-  bills: unit.lines.map((line) =>
-    toShareableBill(
-      { ...line, rate: ratesByBillId?.get(line.bill.id) },
+  bills: unit.lines.map((line) => {
+    // A unit sub-meter belongs to the building's bill, so the utility's own
+    // photo travels with it; the unit's reading photo is offered separately.
+    const buildingPhoto = photosByBillId?.get(line.bill.id);
+    const unitPhoto = line.photoUri;
+    const isSubMeter = line.source !== "independent";
+
+    return toShareableBill(
+      {
+        ...line,
+        rate: ratesByBillId?.get(line.bill.id),
+        photoUri: isSubMeter ? buildingPhoto ?? unitPhoto : unitPhoto,
+        subMeterPhotoUri:
+          isSubMeter && unitPhoto && unitPhoto !== buildingPhoto
+            ? unitPhoto
+            : undefined,
+      },
       period,
-    ),
-  ),
+    );
+  }),
 });
 
 /** Utilities with a recorded amount are checked by default. */
@@ -124,6 +155,23 @@ export const getDefaultShareSelection = (target: BillShareTarget): string[] =>
   target.bills
     .filter((bill) => bill.amount !== undefined)
     .map((bill) => bill.id);
+
+/**
+ * Bills whose recorded photos are included by default: every selected bill
+ * that already has the given photo.
+ */
+export const getDefaultSharePhotoSelection = (
+  target: BillShareTarget,
+  selectedBillIds: readonly string[],
+  kind: "bill" | "sub-meter" = "bill",
+): string[] =>
+  target.bills
+    .filter((bill) => {
+      if (!selectedBillIds.includes(bill.id)) return false;
+      return kind === "sub-meter" ? bill.subMeterPhotoUri : bill.photoUri;
+    })
+    .map((bill) => bill.id);
+
 
 export const getSelectedBills = (
   target: BillShareTarget,

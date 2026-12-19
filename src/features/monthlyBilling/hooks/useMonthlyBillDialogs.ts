@@ -13,6 +13,7 @@ import type { PaymentValues } from "../components/PaymentTab";
 import {
   buildBuildingShareTarget,
   buildUnitShareTarget,
+  getDefaultSharePhotoSelection,
   getDefaultShareSelection,
   type BillShareTarget,
 } from "../logic/billShare";
@@ -52,7 +53,18 @@ export function useMonthlyBillDialogs(period: string) {
     useState<OneOffBillActionTarget | null>(null);
   const [shareTarget, setShareTarget] = useState<BillShareTarget | null>(null);
   const [shareDraft, setShareDraft] = useState<string[]>([]);
+  // Bills whose recorded photo is printed under the utility line.
+  const [sharePhotoDraft, setSharePhotoDraft] = useState<string[]>([]);
+  // Bills whose tenant sub-meter photo is printed too.
+  const [shareSubMeterPhotoDraft, setShareSubMeterPhotoDraft] = useState<
+    string[]
+  >([]);
   const [shareSelection, setShareSelection] = useState<string[] | null>(null);
+  const [sharePhotoSelection, setSharePhotoSelection] = useState<
+    string[] | null
+  >(null);
+  const [shareSubMeterPhotoSelection, setShareSubMeterPhotoSelection] =
+    useState<string[] | null>(null);
 
   const openBuildingBill = useCallback(
     (property: Property, line: BuildingBillLine) => {
@@ -136,9 +148,16 @@ export function useMonthlyBillDialogs(period: string) {
         period,
         tenants,
       });
+      const selected = getDefaultShareSelection(nextTarget);
       setShareTarget(nextTarget);
-      setShareDraft(getDefaultShareSelection(nextTarget));
+      setShareDraft(selected);
+      setSharePhotoDraft(getDefaultSharePhotoSelection(nextTarget, selected));
+      setShareSubMeterPhotoDraft(
+        getDefaultSharePhotoSelection(nextTarget, selected, "sub-meter"),
+      );
       setShareSelection(null);
+      setSharePhotoSelection(null);
+      setShareSubMeterPhotoSelection(null);
     },
     [period, tenants],
   );
@@ -153,15 +172,30 @@ export function useMonthlyBillDialogs(period: string) {
       const rates = new Map<string, number | undefined>(
         (building?.lines ?? []).map((line) => [line.bill.id, line.rate]),
       );
+      // Unit sub-meter bills borrow the building's photo (the utility bill).
+      const photos = new Map<string, string | undefined>(
+        (building?.lines ?? []).map((line) => [
+          line.bill.id,
+          line.entry?.photoUri,
+        ]),
+      );
 
       const nextTarget = buildUnitShareTarget({
         unit,
         period,
         ratesByBillId: rates,
+        photosByBillId: photos,
       });
+      const selected = getDefaultShareSelection(nextTarget);
       setShareTarget(nextTarget);
-      setShareDraft(getDefaultShareSelection(nextTarget));
+      setShareDraft(selected);
+      setSharePhotoDraft(getDefaultSharePhotoSelection(nextTarget, selected));
+      setShareSubMeterPhotoDraft(
+        getDefaultSharePhotoSelection(nextTarget, selected, "sub-meter"),
+      );
       setShareSelection(null);
+      setSharePhotoSelection(null);
+      setShareSubMeterPhotoSelection(null);
     },
     [period, report],
   );
@@ -169,15 +203,34 @@ export function useMonthlyBillDialogs(period: string) {
   const closeShare = useCallback(() => {
     setShareTarget(null);
     setShareDraft([]);
+    setSharePhotoDraft([]);
+    setShareSubMeterPhotoDraft([]);
     setShareSelection(null);
+    setSharePhotoSelection(null);
+    setShareSubMeterPhotoSelection(null);
   }, []);
 
-  const confirmShareSelection = useCallback((selectedBillIds: string[]) => {
-    setShareDraft(selectedBillIds);
-    setShareSelection(selectedBillIds);
-  }, []);
+  const confirmShareSelection = useCallback(
+    (
+      selectedBillIds: string[],
+      photoBillIds: string[],
+      subMeterPhotoBillIds: string[],
+    ) => {
+      setShareDraft(selectedBillIds);
+      setSharePhotoDraft(photoBillIds);
+      setShareSubMeterPhotoDraft(subMeterPhotoBillIds);
+      setShareSelection(selectedBillIds);
+      setSharePhotoSelection(photoBillIds);
+      setShareSubMeterPhotoSelection(subMeterPhotoBillIds);
+    },
+    [],
+  );
 
-  const backToShareSelection = useCallback(() => setShareSelection(null), []);
+  const backToShareSelection = useCallback(() => {
+    setShareSelection(null);
+    setSharePhotoSelection(null);
+    setShareSubMeterPhotoSelection(null);
+  }, []);
 
   const saveTarget = useCallback(
     async (values: {
@@ -304,11 +357,17 @@ export function useMonthlyBillDialogs(period: string) {
     deleteOneOffBill,
     shareTarget,
     shareDraft,
+    sharePhotoDraft,
+    shareSubMeterPhotoDraft,
     shareSelection,
+    sharePhotoSelection,
+    shareSubMeterPhotoSelection,
     invoiceSettings,
     openBuildingShare,
     openUnitShare,
     updateShareDraft: setShareDraft,
+    updateSharePhotoDraft: setSharePhotoDraft,
+    updateShareSubMeterPhotoDraft: setShareSubMeterPhotoDraft,
     confirmShareSelection,
     backToShareSelection,
     closeShare,

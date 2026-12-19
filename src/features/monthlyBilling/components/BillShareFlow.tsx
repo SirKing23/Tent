@@ -10,23 +10,42 @@ import { BillShareSheet } from "./BillShareSheet";
 export function BillShareFlow({
   target,
   selectedIds,
+  photoIds,
+  subMeterPhotoIds,
   confirmedIds,
+  confirmedPhotoIds,
+  confirmedSubMeterPhotoIds,
   invoiceSettings,
   onChange,
+  onChangePhotos,
+  onChangeSubMeterPhotos,
   onClose,
   onBack,
   onShare,
 }: {
   target: BillShareTarget;
   selectedIds: readonly string[];
+  photoIds: readonly string[];
+  subMeterPhotoIds: readonly string[];
   confirmedIds: string[] | null;
+  confirmedPhotoIds: string[] | null;
+  confirmedSubMeterPhotoIds: string[] | null;
   invoiceSettings: InvoiceSettings;
   onChange: (selectedBillIds: string[]) => void;
+  onChangePhotos: (photoBillIds: string[]) => void;
+  onChangeSubMeterPhotos: (photoBillIds: string[]) => void;
   onClose: () => void;
   onBack: () => void;
-  onShare: (selectedBillIds: string[]) => void;
+  onShare: (
+    selectedBillIds: string[],
+    photoBillIds: string[],
+    subMeterPhotoBillIds: string[],
+  ) => void;
 }) {
-  const preview = confirmedIds !== null;
+  const preview =
+    confirmedIds !== null &&
+    confirmedPhotoIds !== null &&
+    confirmedSubMeterPhotoIds !== null;
 
   return (
     <Modal
@@ -41,7 +60,9 @@ export function BillShareFlow({
           invoiceSettings={invoiceSettings}
           onBack={onBack}
           onClose={onClose}
+          photoBillIds={confirmedPhotoIds}
           selectedBillIds={confirmedIds}
+          subMeterPhotoBillIds={confirmedSubMeterPhotoIds}
           target={target}
         />
       ) : (
@@ -57,9 +78,13 @@ export function BillShareFlow({
           >
             <BillShareSheet
               onChange={onChange}
+              onChangePhotos={onChangePhotos}
+              onChangeSubMeterPhotos={onChangeSubMeterPhotos}
               onClose={onClose}
               onShare={onShare}
+              photoIds={photoIds}
               selectedIds={selectedIds}
+              subMeterPhotoIds={subMeterPhotoIds}
               target={target}
             />
           </SafeAreaView>

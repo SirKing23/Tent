@@ -53,12 +53,18 @@ const invoiceNumberFor = (target: BillShareTarget): string => {
 export function BillInvoiceModal({
   target,
   selectedBillIds,
+  photoBillIds = [],
+  subMeterPhotoBillIds = [],
   invoiceSettings,
   onBack,
   onClose,
 }: {
   target: BillShareTarget;
   selectedBillIds: readonly string[];
+  /** Bills whose recorded photo is printed under their line. */
+  photoBillIds?: readonly string[];
+  /** Bills whose tenant sub-meter photo is printed under their line. */
+  subMeterPhotoBillIds?: readonly string[];
   invoiceSettings: InvoiceSettings;
   onBack: () => void;
   onClose: () => void;
@@ -252,45 +258,82 @@ export function BillInvoiceModal({
               bills.map((bill) => {
                 const iconStyle = getUtilityIconStyle(bill.utilityType);
                 const details = getInvoiceBillDetails(bill, formatCurrency);
+                const photoSource =
+                  bill.photoUri && photoBillIds.includes(bill.id)
+                    ? resolvePhotoUri(bill.photoUri) ?? bill.photoUri
+                    : null;
+                const subMeterPhotoSource =
+                  bill.subMeterPhotoUri &&
+                  subMeterPhotoBillIds.includes(bill.id)
+                    ? resolvePhotoUri(bill.subMeterPhotoUri) ??
+                      bill.subMeterPhotoUri
+                    : null;
 
                 return (
-                  <View key={bill.id} style={styles.billRow}>
-                    <View
-                      style={[
-                        styles.billIcon,
-                        { backgroundColor: iconStyle.backgroundColor },
-                      ]}
-                    >
-                      <MaterialCommunityIcons
-                        color={iconStyle.iconColor}
-                        name={getUtilityIcon(bill.utilityType)}
-                        size={16}
-                      />
-                    </View>
-                    <View style={styles.billInfo}>
-                      <Text numberOfLines={1} style={styles.billName}>
-                        {bill.name}
-                      </Text>
-                      {details.map((detail, index) => (
-                        <Text
-                          key={`${bill.id}-${index}`}
-                          style={styles.billDetail}
-                        >
-                          {detail}
+                  <View key={bill.id}>
+                    <View style={styles.billRow}>
+                      <View
+                        style={[
+                          styles.billIcon,
+                          { backgroundColor: iconStyle.backgroundColor },
+                        ]}
+                      >
+                        <MaterialCommunityIcons
+                          color={iconStyle.iconColor}
+                          name={getUtilityIcon(bill.utilityType)}
+                          size={16}
+                        />
+                      </View>
+                      <View style={styles.billInfo}>
+                        <Text numberOfLines={1} style={styles.billName}>
+                          {bill.name}
                         </Text>
-                      ))}
+                        {details.map((detail, index) => (
+                          <Text
+                            key={`${bill.id}-${index}`}
+                            style={styles.billDetail}
+                          >
+                            {detail}
+                          </Text>
+                        ))}
+                      </View>
+                      <Text
+                        numberOfLines={1}
+                        style={[
+                          styles.billAmount,
+                          bill.amount === undefined && styles.unrecordedAmount,
+                        ]}
+                      >
+                        {bill.amount === undefined
+                          ? "Not recorded"
+                          : formatCurrency(bill.amount)}
+                      </Text>
                     </View>
-                    <Text
-                      numberOfLines={1}
-                      style={[
-                        styles.billAmount,
-                        bill.amount === undefined && styles.unrecordedAmount,
-                      ]}
-                    >
-                      {bill.amount === undefined
-                        ? "Not recorded"
-                        : formatCurrency(bill.amount)}
-                    </Text>
+
+                    {photoSource ? (
+                      <View>
+                        <Text style={styles.billPhotoLabel}>
+                          Main utility bill
+                        </Text>
+                        <Image
+                          resizeMode="contain"
+                          source={{ uri: photoSource }}
+                          style={styles.billPhoto}
+                        />
+                      </View>
+                    ) : null}
+                    {subMeterPhotoSource ? (
+                      <View>
+                        <Text style={styles.billPhotoLabel}>
+                          Tenant&apos;s sub-meter reading
+                        </Text>
+                        <Image
+                          resizeMode="contain"
+                          source={{ uri: subMeterPhotoSource }}
+                          style={styles.billPhoto}
+                        />
+                      </View>
+                    ) : null}
                   </View>
                 );
               })
@@ -459,6 +502,20 @@ const styles = StyleSheet.create({
   billDetail: { color: "#0d162a", fontSize: 9, lineHeight: 13 },
   billAmount: { color: "#0d162a", fontSize: 11, fontWeight: "800" },
   unrecordedAmount: { color: "#B45309", fontSize: 9 },
+  billPhotoLabel: {
+    color: "#637b99",
+    fontSize: 8,
+    fontWeight: "700",
+    marginTop: 6,
+  },
+  billPhoto: {
+    backgroundColor: "#f8fafc",
+    borderRadius: 10,
+    height: 150,
+    marginBottom: 4,
+    marginTop: 2,
+    width: "100%",
+  },
   totalRow: {
     alignItems: "center",
     backgroundColor: "#11183F",

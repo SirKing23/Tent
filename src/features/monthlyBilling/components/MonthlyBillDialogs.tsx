@@ -25,9 +25,15 @@ export function MonthlyBillDialogs({
     period,
     shareTarget,
     shareDraft,
+    sharePhotoDraft,
+    shareSubMeterPhotoDraft,
     shareSelection,
+    sharePhotoSelection,
+    shareSubMeterPhotoSelection,
     invoiceSettings,
     updateShareDraft,
+    updateSharePhotoDraft,
+    updateShareSubMeterPhotoDraft,
     closeShare,
     confirmShareSelection,
     backToShareSelection,
@@ -80,12 +86,18 @@ export function MonthlyBillDialogs({
         <BillShareFlow
           key={`${shareTarget.kind}:${shareTarget.property.id}:${shareTarget.period}`}
           confirmedIds={shareSelection}
+          confirmedPhotoIds={sharePhotoSelection}
+          confirmedSubMeterPhotoIds={shareSubMeterPhotoSelection}
           invoiceSettings={invoiceSettings}
           onBack={backToShareSelection}
           onChange={updateShareDraft}
+          onChangePhotos={updateSharePhotoDraft}
+          onChangeSubMeterPhotos={updateShareSubMeterPhotoDraft}
           onClose={closeShare}
           onShare={confirmShareSelection}
+          photoIds={sharePhotoDraft}
           selectedIds={shareDraft}
+          subMeterPhotoIds={shareSubMeterPhotoDraft}
           target={shareTarget}
         />
       ) : null}

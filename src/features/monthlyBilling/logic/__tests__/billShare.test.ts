@@ -10,6 +10,7 @@ import type {
 import {
   buildBuildingShareTarget,
   buildUnitShareTarget,
+  getDefaultSharePhotoSelection,
   getDefaultShareSelection,
   getInvoiceTotal,
   getSelectedBills,
@@ -201,6 +202,34 @@ describe("buildBuildingShareTarget", () => {
       2400,
     );
   });
+
+  it("carries the recorded bill photo of each utility", () => {
+    const withPhoto = buildBuildingShareTarget({
+      billing: buildingBilling({
+        lines: [
+          buildingLine({
+            entry: {
+              id: "entry-1",
+              period: "2026-11",
+              propertyId: "building-1",
+              billingItemId: "electricity",
+              photoUri: "bills/electricity.jpg",
+              note: "",
+              createdAt: "2026-11-02T00:00:00.000Z",
+            },
+          }),
+        ],
+      }),
+      period: "2026-11",
+      tenants: [],
+    });
+
+    expect(withPhoto.bills[0].photoUri).toBe("bills/electricity.jpg");
+    expect(getDefaultSharePhotoSelection(withPhoto, ["electricity"])).toEqual([
+      "electricity",
+    ]);
+    expect(getDefaultSharePhotoSelection(withPhoto, [])).toEqual([]);
+  });
 });
 
 describe("buildUnitShareTarget", () => {
@@ -279,5 +308,48 @@ describe("buildUnitShareTarget", () => {
 
   it("leaves the rate empty when the building has no invoice yet", () => {
     expect(target.bills[0].rate).toBeUndefined();
+  });
+
+  it("uses the building's bill photo for the unit's utilities", () => {
+    const withPhotos = buildUnitShareTarget({
+      unit: unitBilling({
+        lines: [
+          unitLine({
+            bill: bill(),
+            source: "sub-meter",
+            photoUri: "units/unit-meter.jpg",
+          }),
+          unitLine({
+            bill: bill({
+              id: "internet",
+              name: "Internet",
+              utilityType: "Internet",
+            }),
+            source: "independent",
+            photoUri: "units/unit-internet.jpg",
+          }),
+        ],
+      }),
+      period: "2026-11",
+      photosByBillId: new Map([
+        ["electricity", "bills/electricity.jpg"],
+      ]),
+    });
+
+    // The sub-meter belongs to the building's bill: show the utility's photo.
+    expect(withPhotos.bills[0].photoUri).toBe("bills/electricity.jpg");
+    expect(withPhotos.bills[0].subMeterPhotoUri).toBe("units/unit-meter.jpg");
+    expect(
+      getDefaultSharePhotoSelection(withPhotos, ["electricity"]),
+    ).toEqual(["electricity"]);
+    expect(
+      getDefaultSharePhotoSelection(
+        withPhotos,
+        ["electricity"],
+        "sub-meter",
+      ),
+    ).toEqual(["electricity"]);
+    // A unit-owned bill keeps its own photo when the building has none.
+    expect(withPhotos.bills[1].photoUri).toBe("units/unit-internet.jpg");
   });
 });
