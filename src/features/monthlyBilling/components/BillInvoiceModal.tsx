@@ -49,6 +49,25 @@ const invoiceNumberFor = (target: BillShareTarget): string => {
   return `${target.period.replace("-", "")}-${propertyCode}`;
 };
 
+function InvoicePhoto({ label, uri }: { label: string; uri: string }) {
+  const [aspectRatio, setAspectRatio] = useState(1);
+
+  return (
+    <View>
+      <Text style={styles.billPhotoLabel}>{label}</Text>
+      <Image
+        onLoad={({ nativeEvent }) => {
+          const { width, height } = nativeEvent.source;
+          if (width > 0 && height > 0) setAspectRatio(width / height);
+        }}
+        resizeMode="contain"
+        source={{ uri }}
+        style={[styles.billPhoto, { aspectRatio }]}
+      />
+    </View>
+  );
+}
+
 /** Full-screen invoice preview with image share and download actions. */
 export function BillInvoiceModal({
   target,
@@ -311,28 +330,16 @@ export function BillInvoiceModal({
                     </View>
 
                     {photoSource ? (
-                      <View>
-                        <Text style={styles.billPhotoLabel}>
-                          Main utility bill
-                        </Text>
-                        <Image
-                          resizeMode="contain"
-                          source={{ uri: photoSource }}
-                          style={styles.billPhoto}
-                        />
-                      </View>
+                      <InvoicePhoto
+                        label="Main utility bill"
+                        uri={photoSource}
+                      />
                     ) : null}
                     {subMeterPhotoSource ? (
-                      <View>
-                        <Text style={styles.billPhotoLabel}>
-                          Tenant&apos;s sub-meter reading
-                        </Text>
-                        <Image
-                          resizeMode="contain"
-                          source={{ uri: subMeterPhotoSource }}
-                          style={styles.billPhoto}
-                        />
-                      </View>
+                      <InvoicePhoto
+                        label="Tenant's sub-meter reading"
+                        uri={subMeterPhotoSource}
+                      />
                     ) : null}
                   </View>
                 );
@@ -511,7 +518,6 @@ const styles = StyleSheet.create({
   billPhoto: {
     backgroundColor: "#f8fafc",
     borderRadius: 10,
-    height: 150,
     marginBottom: 4,
     marginTop: 2,
     width: "100%",
