@@ -329,13 +329,27 @@ export function BillInvoiceModal({
                       </Text>
                     </View>
 
-                    {photoSource ? (
+                    {photoSource && subMeterPhotoSource ? (
+                      <View style={styles.billPhotosRow}>
+                        <View style={styles.billPhotoColumn}>
+                          <InvoicePhoto
+                            label="Main bill"
+                            uri={photoSource}
+                          />
+                        </View>
+                        <View style={styles.billPhotoColumn}>
+                          <InvoicePhoto
+                            label="Tenant reading"
+                            uri={subMeterPhotoSource}
+                          />
+                        </View>
+                      </View>
+                    ) : photoSource ? (
                       <InvoicePhoto
                         label="Main utility bill"
                         uri={photoSource}
                       />
-                    ) : null}
-                    {subMeterPhotoSource ? (
+                    ) : subMeterPhotoSource ? (
                       <InvoicePhoto
                         label="Tenant's sub-meter reading"
                         uri={subMeterPhotoSource}
@@ -515,6 +529,8 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     marginTop: 6,
   },
+  billPhotosRow: { flexDirection: "row", gap: 8 },
+  billPhotoColumn: { flex: 1, minWidth: 0 },
   billPhoto: {
     backgroundColor: "#f8fafc",
     borderRadius: 10,
