@@ -15,6 +15,8 @@ type PhotoEvidenceFieldProps = {
   libraryPermissionMessage: string;
   addLabel: string;
   editable?: boolean;
+  isProcessing?: boolean;
+  onImageSelected?: (uri: string) => void | Promise<void>;
 };
 
 export function PhotoEvidenceField({
@@ -25,6 +27,8 @@ export function PhotoEvidenceField({
   libraryPermissionMessage,
   addLabel,
   editable = true,
+  isProcessing = false,
+  onImageSelected,
 }: PhotoEvidenceFieldProps) {
   const { pickImages } = useImageSourcePicker();
   const [showPreview, setShowPreview] = useState(false);
@@ -32,12 +36,18 @@ export function PhotoEvidenceField({
 
   const takePhoto = async () => {
     const [next] = await pickImages("camera", { cameraPermissionMessage });
-    if (next) onChange(next);
+    if (next) {
+      onChange(next);
+      await onImageSelected?.(next);
+    }
   };
 
   const chooseFromLibrary = async () => {
     const [next] = await pickImages("gallery", { libraryPermissionMessage });
-    if (next) onChange(next);
+    if (next) {
+      onChange(next);
+      await onImageSelected?.(next);
+    }
   };
 
   const choose = () =>
@@ -144,6 +154,11 @@ export function PhotoEvidenceField({
           </Text>
         </Pressable>
       )}
+      {isProcessing ? (
+        <Text className="mt-1 text-[10px] text-slate-500">
+          Reading meter from photo...
+        </Text>
+      ) : null}
     </View>
   );
 }

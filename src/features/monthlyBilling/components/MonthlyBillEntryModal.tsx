@@ -2,7 +2,8 @@ import { MaterialCommunityIcons } from "@expo/vector-icons";
 import DateTimePicker, {
   type DateTimePickerEvent,
 } from "@react-native-community/datetimepicker";
-import { useRef, useState } from "react";
+import TextRecognition from "@react-native-ml-kit/text-recognition";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert,
   Modal,
@@ -24,6 +25,7 @@ import { parseDecimal } from "../../../utils/number";
 import { READING_MODES } from "../../../constants/bills";
 import { isReadingBillingType } from "../../bills/logic/billingRules";
 import type { BillingItem, ReadingMode } from "../../bills/types";
+import { selectMeterReadingCandidate } from "../logic/meterReadingOcr";
 import { roundConsumption } from "../logic/monthlyBilling";
 import type { Property } from "../../properties/types";
 import type { MonthlyBillEntry } from "../types";
@@ -124,6 +126,10 @@ export function MonthlyBillEntryModal({
   const [reading, setReading] = useState(
     target.entry?.reading !== undefined ? String(target.entry.reading) : "",
   );
+  const [isRecognizingReading, setIsRecognizingReading] = useState(false);
+  const [readingDetected, setReadingDetected] = useState(false);
+  const readingEditVersion = useRef(0);
+  const initialPhotoOcrUri = useRef<string | undefined>(undefined);
   const [readingDate, setReadingDate] = useState(
     target.entry?.readingDate ? new Date(target.entry.readingDate) : new Date(),
   );
@@ -166,6 +172,81 @@ export function MonthlyBillEntryModal({
     consumption !== undefined
       ? consumption * target.rate
       : undefined;
+
+  const recognizeReadingFromPhoto = useCallback(
+    async (uri: string) => {
+      if (
+        !isMeterReading ||
+        target.mode !== "reading" ||
+        target.photoOnly ||
+        target.paymentOnly
+      ) {
+        return;
+      }
+      if (Platform.OS === "web") {
+        Alert.alert(
+          "Meter OCR unavailable",
+          "Automatic meter reading is available in the iOS and Android app.",
+        );
+        return;
+      }
+
+      const editVersion = readingEditVersion.current;
+      setIsRecognizingReading(true);
+      setReadingDetected(false);
+      try {
+        const result = await TextRecognition.recognize(uri);
+        const lines = result.blocks.flatMap((block) =>
+          block.lines.map((line) => line.text),
+        );
+        const recognizedReading = selectMeterReadingCandidate(
+          lines.length > 0 ? lines : result.text.split(/\r?\n/),
+          previousValue,
+        );
+
+        if (readingEditVersion.current !== editVersion) return;
+        if (recognizedReading === undefined) {
+          Alert.alert(
+            "Reading not detected",
+            "The photo did not contain one clear current reading. You can enter it manually.",
+          );
+          return;
+        }
+
+        setReading(String(recognizedReading));
+        setReadingDetected(true);
+      } catch (error) {
+        console.error("Unable to recognize meter reading:", error);
+        Alert.alert(
+          "Could not read meter",
+          "The photo was saved, but its reading could not be recognized. Please enter it manually.",
+        );
+      } finally {
+        setIsRecognizingReading(false);
+      }
+    },
+    [
+      isMeterReading,
+      previousValue,
+      target.mode,
+      target.paymentOnly,
+      target.photoOnly,
+    ],
+  );
+
+  useEffect(() => {
+    const uri = target.initialPhotoUri;
+    if (
+      !uri ||
+      !isMeterReading ||
+      initialPhotoOcrUri.current === uri
+    ) {
+      return;
+    }
+
+    initialPhotoOcrUri.current = uri;
+    void recognizeReadingFromPhoto(uri);
+  }, [isMeterReading, recognizeReadingFromPhoto, target.initialPhotoUri]);
 
   const handleReadingDateChange = (
     event: DateTimePickerEvent,
@@ -386,7 +467,11 @@ export function MonthlyBillEntryModal({
                               key={mode}
                               accessibilityRole="button"
                               accessibilityState={{ selected: entryMode === mode }}
-                              onPress={() => setEntryMode(mode)}
+                              onPress={() => {
+                                readingEditVersion.current += 1;
+                                setReadingDetected(false);
+                                setEntryMode(mode);
+                              }}
                               className={`flex-1 items-center rounded-lg py-2 ${
                                 entryMode === mode ? "bg-[#5041df]" : ""
                               }`}
@@ -421,7 +506,10 @@ export function MonthlyBillEntryModal({
                           accessibilityLabel="Previous reading"
                           className="h-12 rounded-xl border border-slate-200 bg-white px-3 text-base text-slate-900"
                           keyboardType="decimal-pad"
-                          onChangeText={setPreviousReading}
+                          onChangeText={(value) => {
+                            readingEditVersion.current += 1;
+                            setPreviousReading(value);
+                          }}
                           onFocus={() => reveal(previousReadingRef.current)}
                           placeholder="0"
                           placeholderTextColor="#94A3B8"
@@ -448,13 +536,22 @@ export function MonthlyBillEntryModal({
                         }
                         className="h-12 rounded-xl border border-slate-200 bg-white px-3 text-base text-slate-900"
                         keyboardType="decimal-pad"
-                        onChangeText={setReading}
+                        onChangeText={(value) => {
+                          readingEditVersion.current += 1;
+                          setReadingDetected(false);
+                          setReading(value);
+                        }}
                         onFocus={() => reveal(readingRef.current)}
                         placeholder="0"
                         placeholderTextColor="#94A3B8"
                         ref={readingRef}
                         value={reading}
                       />
+                      {readingDetected ? (
+                        <Text className="mt-1 text-[10px] text-teal-700">
+                          Detected from photo - please verify before saving.
+                        </Text>
+                      ) : null}
                     </View>
 
                     {showsReadingDate ? (
@@ -585,9 +682,15 @@ export function MonthlyBillEntryModal({
                 <PhotoEvidenceField
                   addLabel="Open camera"
                   cameraPermissionMessage="Camera access is needed to take the photo."
-                  label="Photo (optional)"
+                  isProcessing={isRecognizingReading}
+                  label={
+                    target.mode === "reading" && isMeterReading
+                      ? "Meter photo (optional)"
+                      : "Photo (optional)"
+                  }
                   libraryPermissionMessage="Photo library access is needed to choose the photo."
                   onChange={setPhotoUri}
+                  onImageSelected={recognizeReadingFromPhoto}
                   uri={photoUri}
                 />
               </View>

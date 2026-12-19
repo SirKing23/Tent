@@ -53,7 +53,7 @@
         "expo-image-picker",
         {
           "photosPermission": "Allow Tent to access photos for cash-book entries and your account picture.",
-          "cameraPermission": "Allow Tent to take photos for cash-book entries and your account picture.",
+          "cameraPermission": "Allow Tent to take photos for bill meter readings, cash-book entries, and your account picture.",
           "microphonePermission": false
         }
       ],
